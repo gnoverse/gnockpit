@@ -4,7 +4,7 @@
 // writes a binding it imports, and the modules import one another in no
 // cycle.
 
-/** @import { BlockInfo, Peer, Status, VotesReport } from '../types/node.js' */
+/** @import { BlockInfo, Peer, SigningStats, Status, VotesReport } from '../types/node.js' */
 /** @import { DeclaredNode } from '../types/server.js' */
 
 import { storageGet } from './storage.js'
@@ -20,6 +20,8 @@ import { storageGet } from './storage.js'
  *   one
  * @property {Status | null} lastStatus the status of the last message that had one;
  *   null before
+ * @property {SigningStats | null} lastSigning the signing stats of the last
+ *   message that had them; null before
  * @property {boolean} hideSources set from the server's --hide-sources flag
  * @property {string} chainNetwork the chain id of the last status
  * @property {string | null} chainNameOverride the server's --chain-name
@@ -47,6 +49,7 @@ export const live = {
     lastPeers: null,
     declared: {},
     lastStatus: null,
+    lastSigning: null,
     hideSources: false,
     chainNetwork: '',
     chainNameOverride: null,

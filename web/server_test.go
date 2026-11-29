@@ -28,6 +28,7 @@ import (
 
 	"github.com/gnoverse/gnockpit/eta"
 	"github.com/gnoverse/gnockpit/node"
+	"github.com/gnoverse/gnockpit/web/icon"
 	"github.com/gnoverse/gnockpit/web/push"
 )
 
@@ -62,7 +63,7 @@ func TestHTMLEmbedded(t *testing.T) {
 		t.Fatal("index.html not embedded:", err)
 	}
 	page := string(data)
-	if !strings.Contains(page, "<title>gnockpit</title>") {
+	if !strings.Contains(page, "<title>Gnockpit</title>") {
 		t.Error("missing title in index.html")
 	}
 	if !strings.Contains(page, `<script type="module" src="/js/main.js"></script>`) {
@@ -438,14 +439,97 @@ func TestHandleManifest(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&m); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
-	if name, _ := m["name"].(string); !strings.HasPrefix(name, "Gnockpit ") {
-		t.Errorf("manifest name should start with 'Gnockpit ', got %q", name)
+	if name, _ := m["name"].(string); name != "Gnockpit" {
+		t.Errorf("manifest name before any chain is known = %q, want Gnockpit", name)
 	}
 	if m["icons"] == nil {
 		t.Error("manifest missing 'icons' field")
 	}
 	if m["theme_color"] == nil {
 		t.Error("manifest missing 'theme_color' field")
+	}
+}
+
+// TestManifestNamesTheChainInCapital checks the installed app's names: the
+// chain's display name with its first letter in capital, as the page's
+// title, or Gnockpit alone while no chain is known, as the page's heading;
+// and the theme colour derived from the name as given, as the icons.
+func TestManifestNamesTheChainInCapital(t *testing.T) {
+	for _, tc := range []struct {
+		chainName string
+		name      string
+		colour    string
+	}{
+		{chainName: "onyx", name: "Gnockpit Onyx", colour: "onyx"},
+		{chainName: "", name: "Gnockpit", colour: "gnockpit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := node.NewClient("http://localhost:1", 1*time.Second)
+			srv := NewServer(c, "127.0.0.1:0", 5*time.Second)
+			srv.ChainName = tc.chainName
+			w := httptest.NewRecorder()
+			srv.handleManifest(w, httptest.NewRequest("GET", "/manifest.json", nil))
+			var m struct {
+				Name       string `json:"name"`
+				ShortName  string `json:"short_name"`
+				ThemeColor string `json:"theme_color"`
+			}
+			if err := json.NewDecoder(w.Body).Decode(&m); err != nil {
+				t.Fatalf("invalid JSON: %v", err)
+			}
+			if m.Name != tc.name || m.ShortName != tc.name {
+				t.Errorf("name, short_name = %q, %q, want both %q", m.Name, m.ShortName, tc.name)
+			}
+			if want := icon.ChainColor(tc.colour).HexBG; m.ThemeColor != want {
+				t.Errorf("theme_color = %q, want %q", m.ThemeColor, want)
+			}
+		})
+	}
+}
+
+// TestCapitalized checks a chain's name written as a proper noun: its first
+// letter in capital, whatever its size in bytes, the rest as given.
+func TestCapitalized(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{"onyx", "Onyx"},
+		{"Mainnet", "Mainnet"},
+		{"test13", "Test13"},
+		{"x", "X"},
+		{"élan", "Élan"},
+		{"13test", "13test"},
+	} {
+		if got := capitalized(tc.in); got != tc.want {
+			t.Errorf("capitalized(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// TestCapitalizedAlikeInThePage checks the page's capitalized (format.js)
+// against the server's: the tab's title and the installed app's name write
+// a chain's name alike, a first letter whose capital is two letters (ß)
+// kept as it is.
+func TestCapitalizedAlikeInThePage(t *testing.T) {
+	names := []string{"onyx", "Mainnet", "test13", "x", "élan", "13test", "ßeta", "ǆx"}
+	in, err := json.Marshal(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr := runNode(t, `const { capitalized } = await import(`+moduleURL(t, "format.js")+`)
+console.log(JSON.stringify(`+string(in)+`.map(capitalized)))
+`)
+	if stderr != "" {
+		t.Errorf("node wrote to stderr: %s", stderr)
+	}
+	var got []string
+	decodeNode(t, stdout, &got)
+	if len(got) != len(names) {
+		t.Fatalf("page wrote %q for %q", got, names)
+	}
+	for i, name := range names {
+		if want := capitalized(name); got[i] != want {
+			t.Errorf("page capitalized(%q) = %q, server %q", name, got[i], want)
+		}
 	}
 }
 

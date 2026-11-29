@@ -8,6 +8,7 @@
 /** @import { VoteInfo } from '../types/node.js' */
 /** @import { Part } from '../types/server.js' */
 
+import { present } from './present.js'
 import { live } from './state.js'
 
 // b64toHex writes base64 b64 in upper-case hex; b64 as it is when it
@@ -306,6 +307,32 @@ export function formatVP(n) {
             return sign + (abs / size).toFixed(1) + unit
     }
     return String(n)
+}
+
+// capitalized is name, not empty, with its first letter in capital: the
+// page names a chain as a proper noun (Onyx, Mainnet). A letter whose
+// capital is two letters (ß) stays as it is, as the installed app's name
+// writes it (server.go).
+/**
+ * @param {string} name
+ * @returns {string}
+ */
+export function capitalized(name) {
+    const first = String.fromCodePoint(present(name.codePointAt(0)))
+    const upper = first.toUpperCase()
+    return ([...upper].length === 1 ? upper : first) + name.slice(first.length)
+}
+
+// activeBand is the band of the active validators' count: ok when all
+// are active, warn above ⅔ of them, err otherwise.
+/**
+ * @param {number} active
+ * @param {number} total
+ * @returns {Band}
+ */
+export function activeBand(active, total) {
+    if (active >= total) return 'ok'
+    return active > (total * 2) / 3 ? 'warn' : 'err'
 }
 
 // votingPower sums the validators' voting power: all of it, that

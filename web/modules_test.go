@@ -684,8 +684,9 @@ console.log(JSON.stringify({
 }
 
 // rankingStub is the document, the fetch and the timers the Ranking view
-// runs on in node: the panel and the dialog's figures, elements that record
-// their children and attributes, a fetch answering answer, and setTimeout
+// runs on in node: the panel, its card, whose classes it records, and the
+// dialog's figures, elements that record their children and attributes, a
+// fetch answering answer, and setTimeout
 // recording each delay asked, running nothing; the observer and the media
 // query the popover's module, which the view's explanations import, sets up
 // as it loads; and the window's addEventListener, which takes the view's
@@ -722,9 +723,13 @@ globalThis.HTMLElement = HTMLElement
 globalThis.MutationObserver = class {}
 globalThis.window = { matchMedia: () => ({ matches: false }), addEventListener: () => {} }
 const panel = new HTMLElement('div')
+const card = new HTMLElement('div')
+const cardClasses = new Set()
+card.classList = { toggle: (name, on) => (on ? cardClasses.add(name) : cardClasses.delete(name)) }
 const figures = new Map(['ranking-window', 'ranking-heights', 'ranking-formula'].map((id) => [id, new HTMLElement('span')]))
+const byID = new Map([['validators-ranking', panel], ['validators-card', card], ...figures])
 globalThis.document = {
-    getElementById: (id) => (id === 'validators-ranking' ? panel : (figures.get(id) ?? null)),
+    getElementById: (id) => byID.get(id) ?? null,
     createElement: (tag) => new HTMLElement(tag),
 }
 let answer = null

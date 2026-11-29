@@ -4,6 +4,7 @@
 /** @import { Peer, Presence, VoteInfo } from '../types/node.js' */
 /** @import { DeclaredNode } from '../types/server.js' */
 /** @import { PopRow } from './popover.js' */
+/** @import { SummaryPart } from './sections.js' */
 
 import { compareSortValues } from './collate.js'
 import { copyNotify } from './copy.js'
@@ -22,6 +23,7 @@ import {
     votingPower,
 } from './format.js'
 import { refreshHighlight } from './highlight.js'
+import { foldSummary } from './sections.js'
 import {
     shortAddr,
     shortenAddressName,
@@ -459,6 +461,45 @@ function peerOnlineCell(p) {
     return td
 }
 
+// summarizeLists sets the folded summaries of Validators and Peers:
+// the validators by the band their missed-blocks cell takes (signing,
+// missing blocks, inactive), a count of 0 in none, green being healthy;
+// and the peers, with how many have an open RPC. An empty list says so,
+// as its table does.
+/**
+ * @param {VoteInfo[]} vals
+ * @param {Peer[]} peers
+ */
+function summarizeLists(vals, peers) {
+    let signing = 0
+    let missing = 0
+    let inactive = 0
+    for (const v of vals) {
+        if (v.inactive) inactive++
+        else if (v.missed_100 > 0) missing++
+        else signing++
+    }
+    /** @type {SummaryPart[]} */
+    const parts = vals.length
+        ? [[String(signing), signing ? 'ok' : ''], ' signing']
+        : ['no validators']
+    if (missing) parts.push(' · ', [String(missing), 'warn'], ' missing blocks')
+    if (inactive) parts.push(' · ', [String(inactive), 'err'], ' inactive')
+    foldSummary('validators', parts)
+    if (!peers.length) {
+        foldSummary('peers', ['no peers'])
+        return
+    }
+    const open = peers.filter((p) => !!p.rpc_url).length
+    foldSummary('peers', [
+        [String(peers.length), ''],
+        peers.length === 1 ? ' peer' : ' peers',
+        ' · ',
+        [String(open), ''],
+        ' with RPC open',
+    ])
+}
+
 // peerRPCCell builds the Peers-table RPC cell: "closed" when none of
 // the peer's probed RPC endpoints answered; "open" when one did, a
 // link opening its status page, as the card's RPC line does, in a new
@@ -680,10 +721,11 @@ export function renderNodeLists() {
             const tr = document.createElement('tr')
             tr.dataset.key = v.address
 
-            // Name
+            // Name: a click anywhere in the cell opens the validator's
+            // page (valpage.js), as one on its name does.
             const nameTd = document.createElement('td')
+            nameTd.className = 'val-name'
             nameTd.setAttribute('data-highlight', cleanName)
-            nameTd.setAttribute('data-copy', cleanName)
             const displayName = shortenAddressName(cleanName, v.address)
             nameTd.appendChild(valLink(v.address, displayName))
             if (displayName !== cleanName) {
@@ -715,7 +757,6 @@ export function renderNodeLists() {
 
             // Voting Power
             const vpTd = document.createElement('td')
-            vpTd.style.fontSize = '12px'
             const vpNum = powerOf(v)
             const share = vpNum === null ? null : shareOf(vpNum)
             if (vpNum !== null) {
@@ -861,6 +902,10 @@ export function renderNodeLists() {
         $('peers-header').firstElementChild
     )
     peerTitle.textContent = 'Peers (' + otherPeers.length + ')'
+    summarizeLists(
+        votes && votes.validators ? votes.validators : [],
+        otherPeers
+    )
 
     // Non-validator peers (sentries, full nodes)
     // peerKeys returns a function giving each peer, in list
@@ -970,7 +1015,8 @@ export function renderNodeLists() {
          * A card's data: its key, for the focus keeper; its name, a
          * validator's linking its page (valAddress); a peer's minimal
          * fields, or a validator's, its country and provider declared
-         * or not; the RPC footer's; and what a click copies.
+         * or not; the RPC footer's; and what a click on a peer's
+         * card copies.
          * @typedef {object} CardData
          * @property {string} key
          * @property {string} name
@@ -1153,25 +1199,32 @@ export function renderNodeLists() {
                 card.appendChild(footer)
             }
 
-            // Click handler — copy all node info, a line each,
-            // none for a name the card lacks.
-            const copyLines = data.name ? [data.name] : []
-            if (data.fullAddress) copyLines.push('address: ' + data.fullAddress)
-            if (data.pubKey) copyLines.push('pubkey: ' + data.pubKey)
-            if (data.ip && data.ip !== '-') copyLines.push('ip: ' + data.ip)
-            if (data.nodeId && data.nodeId !== '-')
-                copyLines.push('node id: ' + data.nodeId)
-            if (data.vp && data.vp !== '-') copyLines.push('vp: ' + data.vp)
-            if (data.rpcUrl) copyLines.push('rpc: ' + data.rpcUrl)
-            const copyText = copyLines.join('\n')
-            card.addEventListener('click', function (e) {
-                if (!(e.target instanceof Element)) return
-                // The footer, a value with a popover and the
-                // name's link handle their own taps.
-                if (e.target.closest('.peer-card-footer, [data-pop-rows], a'))
-                    return
-                copyNotify(copyText, e)
-            })
+            // A peer's card copies the peer at a click, a line each, none
+            // for a name the card lacks; a validator's opens its page
+            // (valpage.js).
+            if (!data.valAddress) {
+                const copyLines = data.name ? [data.name] : []
+                if (data.fullAddress)
+                    copyLines.push('address: ' + data.fullAddress)
+                if (data.pubKey) copyLines.push('pubkey: ' + data.pubKey)
+                if (data.ip && data.ip !== '-') copyLines.push('ip: ' + data.ip)
+                if (data.nodeId && data.nodeId !== '-')
+                    copyLines.push('node id: ' + data.nodeId)
+                if (data.rpcUrl) copyLines.push('rpc: ' + data.rpcUrl)
+                const copyText = copyLines.join('\n')
+                card.addEventListener('click', function (e) {
+                    if (!(e.target instanceof Element)) return
+                    // The footer and a value with a popover handle
+                    // their own taps.
+                    if (
+                        e.target.closest(
+                            '.peer-card-footer, [data-pop-rows], a'
+                        )
+                    )
+                        return
+                    copyNotify(copyText, e)
+                })
+            }
             return card
         }
 
@@ -1197,8 +1250,6 @@ export function renderNodeLists() {
                         valAddress: v.address,
                         isUs: isUs,
                         address: shortAddr(v.address),
-                        fullAddress: v.address,
-                        pubKey: v.pub_key || '',
                         declared: loc.declared !== null,
                         country: loc.country
                             ? countryFlag(loc.country) +

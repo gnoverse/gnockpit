@@ -2,7 +2,8 @@
 // power behind them, and the card's compact view.
 
 /** @import { VotesReport } from '../types/node.js' */
-/** @import { VotingPower } from './format.js' */
+/** @import { Band, VotingPower } from './format.js' */
+/** @import { SummaryPart } from './sections.js' */
 
 import {
     $,
@@ -12,9 +13,16 @@ import {
     setText,
     setTextWithClass,
 } from './dom.js'
-import { ageText, formatVP, votingPower } from './format.js'
+import {
+    activeBand,
+    ageText,
+    formatVP,
+    thousands,
+    votingPower,
+} from './format.js'
 import { shortenAddressName, validatorName } from './names.js'
 import { renderNodeLists } from './node-lists.js'
+import { foldSummary } from './sections.js'
 import { live } from './state.js'
 import { storageGet, storageSet } from './storage.js'
 
@@ -32,10 +40,60 @@ export function scheduleRenderNetwork() {
 }
 
 // renderNetwork draws the Network State's consensus values, and
-// the tables and cards when what they show changed.
+// the tables and cards when what they show changed, then the Network
+// State's folded summary.
 function renderNetwork() {
     renderConsensus()
     renderNodeLists()
+    summarizeState()
+}
+
+// bandOf is the band the element id's value takes, '' for none.
+/**
+ * @param {string} id
+ * @returns {Band | ''}
+ */
+function bandOf(id) {
+    const c = $(id).classList
+    if (c.contains('ok')) return 'ok'
+    if (c.contains('warn')) return 'warn'
+    return c.contains('err') ? 'err' : ''
+}
+
+// summarizeState sets the Network State's folded summary from the data
+// the card draws: the height, in the band its row takes; the average
+// block time; the active validators and their voting power with its
+// margin, each in its band, as the card's rows. A value not received yet
+// is left out.
+function summarizeState() {
+    const status = live.lastStatus
+    const height =
+        status && status.sync_info ? status.sync_info.latest_block_height : ''
+    if (!height) return
+    /** @type {SummaryPart[]} */
+    const parts = [['#' + thousands(Number(height)), bandOf('d-block')]]
+    const signing = live.lastSigning
+    if (signing) {
+        if (signing.avg_block_ms > 0)
+            parts.push(
+                ' · ',
+                [(signing.avg_block_ms / 1000).toFixed(1), ''],
+                ' s/block'
+            )
+        parts.push(
+            ' · ',
+            [
+                signing.active_count + '/' + signing.total_count,
+                activeBand(signing.active_count, signing.total_count),
+            ],
+            ' validators'
+        )
+    }
+    const votes = live.lastVotes
+    const vp = activeVP(votes ? votingPower(votes.validators) : null)
+    if (vp)
+        parts.push(' · ', [vp.share, vp.band], ' VP (margin ' + vp.margin + ')')
+    foldSummary('network-state', parts)
 }
 
 // renderConsensus shows the votes in the Network State card: the
@@ -92,22 +150,32 @@ function renderVotes(vp) {
 /** @param {VotingPower | { total: null } | null} vp */
 function renderActiveVP(vp) {
     const activeVpEl = $('ns-active-vp')
-    if (!vp || vp.total === null || !(vp.total > 0)) {
+    const a = activeVP(vp)
+    if (!a) {
         activeVpEl.textContent = '-'
         activeVpEl.className = 'v'
         return
     }
-    const vpMargin = vp.active - vp.bft
-    activeVpEl.textContent =
-        formatVP(vp.active) +
-        '/' +
-        formatVP(vp.total) +
-        ' (margin: ' +
-        (vpMargin >= 0 ? '+' : '') +
-        formatVP(vpMargin) +
-        ')'
-    activeVpEl.className =
-        vpMargin >= vp.total * 0.1 ? 'v ok' : vpMargin > 0 ? 'v warn' : 'v err'
+    activeVpEl.textContent = a.share + ' (margin: ' + a.margin + ')'
+    activeVpEl.className = 'v ' + a.band
+}
+
+// activeVP is the active voting power as the card writes it: active of
+// total, its margin over the BFT quorum, signed, and its band, ok from a
+// margin of a tenth of the total, warn above 0, err otherwise; null
+// without a total.
+/**
+ * @param {VotingPower | { total: null } | null} vp
+ * @returns {{ share: string, margin: string, band: Band } | null}
+ */
+function activeVP(vp) {
+    if (!vp || vp.total === null || !(vp.total > 0)) return null
+    const margin = vp.active - vp.bft
+    return {
+        share: formatVP(vp.active) + '/' + formatVP(vp.total),
+        margin: (margin >= 0 ? '+' : '') + formatVP(margin),
+        band: margin >= vp.total * 0.1 ? 'ok' : margin > 0 ? 'warn' : 'err',
+    }
 }
 
 // renderProposer shows the votes' proposer as the tables show a

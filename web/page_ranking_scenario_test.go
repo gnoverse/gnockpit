@@ -74,11 +74,11 @@ const rankingWindowSpan = "Oct 19 – Nov 17 UTC"
 
 // rankingWindowDays is the window of a ranking as of pageNow, as the meta
 // line writes its days.
-const rankingWindowDays = "30 days, " + rankingWindowSpan
+const rankingWindowDays = rankingWindowSpan + " (30 days)"
 
 // rankingNetworkWindow is the window of rankingNetwork's ranking, as the
 // meta line writes it.
-const rankingNetworkWindow = rankingWindowDays + " · heights 1 – 6,451"
+const rankingNetworkWindow = rankingWindowSpan + " (30 days, heights 1 – 6,451)"
 
 // rankingSets are the ranking chain's validator sets, by hash: the genesis
 // set, then delta, then the newcomer joining it.

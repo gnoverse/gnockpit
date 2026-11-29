@@ -833,7 +833,7 @@ func TestPageValidatorProfileMarkdown(t *testing.T) {
 		code := e.Expect.Locator(e.Page.Locator("#val-body .val-text code").First())
 		e.must(code.ToHaveCSS("background-color", "rgb(13, 17, 23)"))
 		e.must(code.ToHaveCSS("padding", "0px 3px"))
-		e.must(e.Expect.Locator(e.Page.Locator("#val-body .val-text .val-md-h").First()).ToHaveCSS("font-weight", "600"))
+		e.must(e.Expect.Locator(e.Page.Locator("#val-body .val-text .val-md-h").First()).ToHaveCSS("font-weight", "700"))
 
 		if p == desktop {
 			e.must(links.First().Hover())

@@ -4,10 +4,10 @@
 // and whose figures this module fills from the ranking shown. Every
 // figure is one /api/ranking publishes: nothing here computes a score.
 
-/** @import { Entry, Part, Published } from '../types/server.js' */
+/** @import { Entry, Part, Published, Run } from '../types/server.js' */
 /** @import { PopRow } from './popover.js' */
 
-import { $, $in, mkEl } from './dom.js'
+import { $, $in } from './dom.js'
 import { keepFocusIn } from './focus.js'
 import {
     durationText,
@@ -239,8 +239,15 @@ function uptimeHelp(e, pub) {
     )
     return { title: 'Uptime, ' + windowText(pub), rows: rows }
 }
-// outagesHelp: each outage the window counts, from its first block,
-// with its blocks and its length; the longest absence.
+// LATEST_OUTAGES is how many outages the outages popover lists, the
+// latest: a line sums the earlier ones, so that a validator with many
+// keeps a popover that fits the screen.
+const LATEST_OUTAGES = 10
+
+// outagesHelp: the outages the window counts, their count, blocks and
+// time in the title; the latest, newest first, each from its first block
+// with its blocks and its length; a line for the earlier ones; the
+// longest absence.
 /**
  * @param {Entry} e
  * @param {Published} pub
@@ -248,18 +255,38 @@ function uptimeHelp(e, pub) {
  */
 function outagesHelp(e, pub) {
     const i = e.inputs
+    const runs = i.outages.slice().sort((a, b) => a.first - b.first)
+    /** @param {Run} run */
+    const blocksOf = (run) => run.last - run.first + 1
+    /** @param {Run} run */
+    const msOf = (run) => Date.parse(run.end_time) - Date.parse(run.first_time)
+    /**
+     * @param {Run[]} list
+     * @returns {string}
+     */
+    const total = (list) =>
+        blocksText(list.reduce((n, run) => n + blocksOf(run), 0)) +
+        ' · ' +
+        durationText(list.reduce((ms, run) => ms + msOf(run), 0))
     /** @type {PopRow[]} */
-    const rows = i.outages.map(function (run) {
-        return [
-            MISSED,
-            minuteText(run.first_time),
-            blocksText(run.last - run.first + 1) +
-                ' · ' +
-                durationText(
-                    Date.parse(run.end_time) - Date.parse(run.first_time)
-                ),
-        ]
-    })
+    const rows = runs
+        .slice(-LATEST_OUTAGES)
+        .reverse()
+        .map(function (run) {
+            return [
+                MISSED,
+                minuteText(run.first_time),
+                blocksText(blocksOf(run)) + ' · ' + durationText(msOf(run)),
+            ]
+        })
+    const earlier = runs.slice(0, -LATEST_OUTAGES)
+    if (earlier.length)
+        rows.push([
+            null,
+            earlier.length +
+                (earlier.length === 1 ? ' earlier outage' : ' earlier outages'),
+            total(earlier),
+        ])
     if (!rows.length)
         rows.push([null, 'Runs of 10 or more missed blocks', 'none'])
     rows.push([null, 'Longest absence', blocksText(i.longest_absence)])
@@ -269,7 +296,17 @@ function outagesHelp(e, pub) {
     // and the view says it cannot show the ranking.
     const sub = present(e.outages.sub ?? undefined)
     rows.push(...subRows(e.outages, sub, '0 → 1, 10 → 0'))
-    return { title: 'Outages, ' + windowText(pub), rows: rows }
+    const title = 'Outages, ' + windowText(pub)
+    return {
+        title: runs.length
+            ? title +
+              ': ' +
+              runs.length +
+              (runs.length === 1 ? ' outage · ' : ' outages · ') +
+              total(runs)
+            : title,
+        rows: rows,
+    }
 }
 // recoveryHelp: each sample the median takes, by its restart, and the
 // median, rounded up as the cell's; or no sample.
@@ -444,13 +481,6 @@ export function explainRanking(pub) {
             : ', which holds no block'
     $('ranking-formula').textContent = String(pub.formula)
 }
-// howButton is the meta line's "How is this ranked?": a click on it
-// opens the dialog (start listens for it).
-/** @returns {HTMLButtonElement} */
-export function howButton() {
-    return mkEl('button', 'How is this ranked?', 'rk-how', { type: 'button' })
-}
-
 // openExplainer opens the dialog, the focus on its Close button. A
 // popover open on the page would stay over the dialog: it hides first.
 export function openExplainer() {
@@ -462,21 +492,22 @@ export function openExplainer() {
 export function start() {
     const modal = $('ranking-modal')
     $('ranking-origin').textContent = location.origin
-    // close closes the dialog and gives the focus back to the button
-    // that opens it, the one the view shows: a read that changed the
-    // ranking meanwhile drew it anew. When the page shows none (the
-    // Validators section folded, or the view left), the section's
-    // title takes the focus, the control nearest the button.
+    // close closes the dialog and gives the focus back to the ⓘ that
+    // opens it, after the view toggle. When the page does not show it
+    // (the Validators section folded, the view left, or no ranking
+    // drawn), the section's title takes the focus, the control nearest it.
     function close() {
         modal.classList.remove('open')
-        const how = document.querySelector('button.rk-how')
-        if (how instanceof HTMLElement && how.getClientRects().length > 0)
+        const how = $in($('validators-card'), 'button.rk-how')
+        if (
+            how.getClientRects().length > 0 &&
+            getComputedStyle(how).visibility !== 'hidden'
+        )
             how.focus()
         else $in($('validators-header'), 'button').focus()
     }
-    // A click on "How is this ranked?" opens the dialog, the focus on
-    // its Close button. One listener serves every button the view
-    // draws.
+    // A click on "How is this ranked?", the ⓘ after the view toggle,
+    // opens the dialog, the focus on its Close button.
     document.addEventListener('click', function (e) {
         if (!(e.target instanceof Element)) return
         if (!e.target.closest('button.rk-how')) return

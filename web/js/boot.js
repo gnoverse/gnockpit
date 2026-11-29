@@ -5,19 +5,21 @@
 /** @import { BootStatus } from '../types/server.js' */
 
 import { $ } from './dom.js'
+import { capitalized } from './format.js'
 import { boundedRead } from './read.js'
 import { live } from './state.js'
 import { offerRanking } from './timeline.js'
 
 // showChainName titles the page with the chain's display name: the
-// --chain-name override if set, otherwise the chain-id. It waits
-// for /api/boot's first answer, which tells whether there is an
-// override, so the title never shows the chain-id in its place.
+// --chain-name override if set, otherwise the chain-id, its first
+// letter in capital (see capitalized). It waits for /api/boot's first
+// answer, which tells whether there is an override, so the title never
+// shows the chain-id in its place.
 export function showChainName() {
     if (live.chainNameOverride === null) return
     const chainDisplay = live.chainNameOverride || live.chainNetwork
     if (!chainDisplay || chainDisplay === '-') return
-    const title = 'Gnockpit ' + chainDisplay
+    const title = 'Gnockpit ' + capitalized(chainDisplay)
     $('page-title').textContent = title
     document.title = title
     // Update PWA theme-color meta to match the chain's icon

@@ -51,8 +51,8 @@ func TestPageValidatorUptimeChart(t *testing.T) {
 		{Tag: "line", X1: nov1, X2: nov1, Y1: 41, Y2: 45, Stroke: fg2Color},
 	})
 	valChartsSameShapes(t, "axis labels", e.valChartsShapes(svg, ":scope > text"), []valChartsShape{
-		{Tag: "text", X: nov1 + 2, Y: 55, Fill: fg2Color, FontSize: "10", Text: "Nov"},
-		{Tag: "text", X: 2, Y: 55, Fill: fg2Color, FontSize: "10", Text: "Oct"},
+		{Tag: "text", X: nov1 + 2, Y: 55, Fill: fg2Color, FontSize: "11", Text: "Nov"},
+		{Tag: "text", X: 2, Y: 55, Fill: fg2Color, FontSize: "11", Text: "Oct"},
 	})
 
 	e.must(e.Expect.Locator(box.Locator(".val-cap > .unit")).ToHaveText("one bar per UTC day"))
@@ -398,7 +398,7 @@ func TestPageValidatorCalendars(t *testing.T) {
 	}
 	valChartsSameShapes(t, "outage dots", e.valChartsShapes(cal, ":scope > circle"), dots)
 	valChartsSameShapes(t, "months", e.valChartsShapes(cal, ":scope > text"), []valChartsShape{
-		{Tag: "text", X: 16, Y: 10, Text: "Nov", Fill: fg2Color, FontSize: "10"},
+		{Tag: "text", X: 16, Y: 10, Text: "Nov", Fill: fg2Color, FontSize: "11"},
 	})
 
 	proposals := e.chartBox("proposals").Locator(".val-cal-scroll > svg")
@@ -479,7 +479,7 @@ func TestPageValidatorAxesWithDates(t *testing.T) {
 			svg := box.Locator(".val-axis > svg")
 			var labels []valChartsShape
 			for i, l := range tc.labels {
-				labels = append(labels, valChartsShape{Tag: "text", X: float64(i)*px + 2, Y: 55, Text: l, FontSize: "10", Fill: fg2Color})
+				labels = append(labels, valChartsShape{Tag: "text", X: float64(i)*px + 2, Y: 55, Text: l, FontSize: "11", Fill: fg2Color})
 			}
 			valChartsSameShapes(t, "labels", e.valChartsShapes(svg, ":scope > text"), labels)
 			lines := []valChartsShape{{Tag: "line", X2: float64(tc.days) * px, Y1: 41, Y2: 41}}

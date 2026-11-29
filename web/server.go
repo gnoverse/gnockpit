@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gnoverse/gnockpit/blocks"
 	"github.com/gnoverse/gnockpit/location"
@@ -186,10 +188,30 @@ func (s *Server) setSnapshot(snap *node.Snapshot) {
 	s.mu.Unlock()
 }
 
-// chainName returns the chain's display name: the configured ChainName if set,
-// otherwise the connected chain's network ID (chain-id) from the latest
-// snapshot. Falls back to "gnockpit" if neither is available yet.
+// capitalized is name with its first letter in capital: gnockpit names a
+// chain as a proper noun (Onyx, Mainnet), as the page's title does (format.js),
+// alike for every first letter whose capital is one letter.
+func capitalized(name string) string {
+	if name == "" {
+		return ""
+	}
+	r, size := utf8.DecodeRuneInString(name)
+	return string(unicode.ToUpper(r)) + name[size:]
+}
+
+// chainName returns the chain's display name (see knownChainName), or
+// "gnockpit" while none is known.
 func (s *Server) chainName() string {
+	if name := s.knownChainName(); name != "" {
+		return name
+	}
+	return "gnockpit"
+}
+
+// knownChainName returns the chain's display name: the configured ChainName
+// if set, otherwise the connected chain's network ID (chain-id) from the
+// latest snapshot; "" while neither is available.
+func (s *Server) knownChainName() string {
 	if s.ChainName != "" {
 		return s.ChainName
 	}
@@ -197,7 +219,7 @@ func (s *Server) chainName() string {
 	if snap != nil && snap.Status != nil && snap.Status.NodeInfo.Network != "" {
 		return snap.Status.NodeInfo.Network
 	}
-	return "gnockpit"
+	return ""
 }
 
 // --- Snapshot data building ---
@@ -444,11 +466,16 @@ func (s *Server) handleAppleTouchIcon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
-	chain := s.chainName()
-	col := icon.ChainColor(chain)
+	// The app is Gnockpit and the chain it watches, Gnockpit alone while
+	// no chain is known, as the page's heading.
+	name := "Gnockpit"
+	if chain := s.knownChainName(); chain != "" {
+		name += " " + capitalized(chain)
+	}
+	col := icon.ChainColor(s.chainName())
 	manifest := map[string]interface{}{
-		"name":             "Gnockpit " + chain,
-		"short_name":       "Gnockpit " + chain,
+		"name":             name,
+		"short_name":       name,
 		"description":      "Real-time gno.land validator node monitoring dashboard",
 		"start_url":        "/",
 		"display":          "standalone",

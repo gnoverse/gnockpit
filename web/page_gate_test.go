@@ -373,7 +373,7 @@ func TestPageHarnessServerClockFollowsRunFor(t *testing.T) {
 func TestPageHarnessForgetsAnAbandonedHold(t *testing.T) {
 	t.Run("GET", func(t *testing.T) {
 		e := openPage(t, desktop, healthyNetwork(), withInstalledClock())
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit " + pageChainID))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle(pageTitle))
 		e.publish(sourcesDown())
 		slow := e.hold("/api/boot")
 		e.runFor(readBootEvery)

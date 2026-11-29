@@ -48,7 +48,7 @@ const (
 	// euNodeCountry is the country cell of the peer eu-node.
 	euNodeCountry = `#peers-body tr:has(td[data-copy="eu-node"]) td.country-cell`
 	// charlieMissed100 is charlie's count of blocks missed of the last 100.
-	charlieMissed100 = `#validators-body tr:has(td[data-copy="charlie"]) td:nth-child(7)`
+	charlieMissed100 = `#validators-body tr:has(td.val-name[data-highlight="charlie"]) td:nth-child(7)`
 	// charlieCardMissed100 is the same count on charlie's card.
 	charlieCardMissed100 = `#validators-cards .peer-card:has(a.val-link:text-is("charlie")) .peer-card-v[data-pop-rows]`
 )

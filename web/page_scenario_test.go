@@ -208,6 +208,9 @@ func sourcesDown() *node.Snapshot {
 const (
 	// pageChainID is the chain the healthy network runs.
 	pageChainID = "test-13"
+	// pageTitle is the page's title on the healthy network without a
+	// --chain-name: its chain id, the first letter in capital.
+	pageTitle = "Gnockpit Test-13"
 	// pageHeight is the healthy network's head: three days of one-minute
 	// blocks.
 	pageHeight = 3 * 24 * 60

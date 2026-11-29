@@ -28,16 +28,20 @@ const (
 	rankingToggle = `#validators-view button[data-view="ranking"]`
 	rankingPanel  = "#validators-ranking"
 	rankingMeta   = rankingPanel + " .rk-meta"
-	rankingTable  = rankingPanel + " .rk-wrap"
-	rankingRows   = rankingTable + " tbody tr"
-	rankingCards  = rankingPanel + " .rk-cards"
+	// rankingHow is "How is this ranked?", the ⓘ after the view toggle.
+	rankingHow = "#validators-card .card-header-row button.rk-how"
+	// rankingColName is the Name column's index among a row's cells.
+	rankingColName = 1
+	rankingTable   = rankingPanel + " .rk-wrap"
+	rankingRows    = rankingTable + " tbody tr"
+	rankingCards   = rankingPanel + " .rk-cards"
 	// rankingState is the line on a ranking not ready: filling, unavailable,
 	// or ready with no day published yet.
 	rankingState = rankingPanel + " .rk-state"
 	// rankingError is the line on a failed read.
 	rankingError = rankingPanel + " .rk-err"
 	// rankingTitle is the page's title once /api/boot has answered.
-	rankingTitle = "Gnockpit " + pageChainID
+	rankingTitle = pageTitle
 
 	// The separators' text, above the excluded and the not-ranked-yet rows.
 	rankingExcludedSep = "Not ranked: run by the gno.land team or close partners (this dashboard's exclusion list). Their values are shown, scored the same way."
@@ -199,6 +203,27 @@ func TestPageRankingView(t *testing.T) {
 	})
 }
 
+// TestPageRankingToggleStays checks the view switch where the header
+// centres it: the ⓘ that comes with a ranking shown sits right after it,
+// on its row, and the switch stays where it was in the Live view.
+func TestPageRankingToggleStays(t *testing.T) {
+	onProfiles(t, []profile{desktop, tablet}, func(t *testing.T, p profile) {
+		e := openPage(t, p, rankingNetwork(t))
+		e.must(e.expect("#validators-header").ToContainText("Validators ("))
+		live := boxOf(e, "#validators-view")
+		e.press(e.Page.Locator(rankingToggle))
+		e.must(e.expect(rankingHow).ToBeVisible())
+		ranking, how := boxOf(e, "#validators-view"), boxOf(e, rankingHow)
+		if math.Abs(ranking.X-live.X) > 0.5 {
+			t.Errorf("the switch moved from %.1f px to %.1f px with the Ranking view", live.X, ranking.X)
+		}
+		end := ranking.X + ranking.Width
+		if how.X < end || how.X > end+12 || how.Y > ranking.Y+ranking.Height || how.Y+how.Height < ranking.Y {
+			t.Errorf("ⓘ at %+v, want right after the switch at %+v", *how, *ranking)
+		}
+	})
+}
+
 // TestPageRankingFromTheURL checks ?view=: it opens the card on the view it
 // names, over the one saved, and saves nothing, so a link never changes the
 // reader's choice; ranking waits for the server's word that the ranking is
@@ -310,9 +335,20 @@ func TestPageRankingTable(t *testing.T) {
 	e.must(e.expect(rankingMeta + " > *").ToHaveText([]string{
 		rankingNetworkWindow,
 		"formula v1 · updated daily after 00:00 UTC",
-		"How is this ranked?",
 	}))
-	e.must(e.expect(rankingMeta+" button.rk-how").ToHaveAttribute("type", "button"))
+	// The details are the caption under the table, one line, middle dots
+	// apart; "How is this ranked?" is the ⓘ after the view toggle.
+	e.must(e.expect(rankingMeta).ToHaveText(rankingNetworkWindow + " · formula v1 · updated daily after 00:00 UTC"))
+	e.must(e.expect(rankingPanel + " > .rk-meta:last-child").ToHaveCount(1))
+	e.must(e.expect(rankingHow).ToBeVisible())
+	e.must(e.expect(rankingHow).ToHaveAttribute("type", "button"))
+	e.must(e.expect(rankingHow).ToHaveText("ⓘ"))
+	e.must(e.expect(rankingHow).ToHaveAccessibleName("How is this ranked?"))
+	// Pointed at, it says what a click on it opens.
+	e.showPopover(e.Page.Locator(rankingHow))
+	e.must(e.expect(pagePopover).ToHaveText("How is this ranked? Click to read the ranking's rules."))
+	e.must(e.Page.Mouse().Move(0, 0))
+	e.must(e.expect(pagePopover).ToBeHidden())
 	e.must(e.expect(rankingTable + " thead th").ToHaveText([]string{
 		"#", "Name", "Score", "Uptime (/50)", "Outages (/20)", "Recovery (/20)", "Missed props (/10)",
 	}))
@@ -422,7 +458,6 @@ func TestPageRankingExcluded(t *testing.T) {
 					rankingNetworkWindow,
 					"formula v1 · updated daily after 00:00 UTC",
 					tc.count,
-					"How is this ranked?",
 				}))
 				e.must(e.Expect.Locator(e.Page.Locator(entries).Filter(playwright.LocatorFilterOptions{HasText: rankingExcludedSep})).ToHaveCount(0))
 				// Neither the table nor the cards hold them, shown or not.
@@ -454,17 +489,16 @@ func TestPageRankingNoneListed(t *testing.T) {
 			name: "all hidden",
 			sc:   allHidden,
 			meta: []string{
-				rankingWindowDays + " · heights 1 – 3,600",
+				rankingWindowSpan + " (30 days, heights 1 – 3,600)",
 				"formula v1 · updated daily after 00:00 UTC",
 				"4 team and partner validators not ranked",
-				"How is this ranked?",
 			},
 			line: "No community validator is in the set.",
 		},
 		{
 			name: "no block in the window",
 			sc:   rankingTodayOnly(),
-			meta: []string{rankingWindowDays, "formula v1 · updated daily after 00:00 UTC", "How is this ranked?"},
+			meta: []string{rankingWindowDays, "formula v1 · updated daily after 00:00 UTC"},
 			line: "No validator to rank: the window holds no block.",
 		},
 	} {
@@ -526,7 +560,8 @@ func TestPageRankingNameOpensTheValidatorPage(t *testing.T) {
 // TestPageRankingFilling checks a ranking filling the history it needs: the
 // share stored, and the time left at the fill's rate, an upper bound, when
 // measured; once the blocks are stored, the set changes' events still read.
-// No ranking shows.
+// No ranking shows, nor the ⓘ opening the dialog whose figures a ranking
+// fills.
 func TestPageRankingFilling(t *testing.T) {
 	pending := healthyNetwork()
 	pending.ranking = &pageRanking{}
@@ -553,13 +588,15 @@ func TestPageRankingFilling(t *testing.T) {
 				e.must(e.expect(rankingState + " .rk-bar").ToBeVisible())
 				e.must(e.expect(rankingMeta).ToHaveCount(0))
 				e.must(e.expect(rankingTable).ToHaveCount(0))
+				e.must(e.expect(rankingHow).ToBeHidden())
 			})
 		})
 	}
 }
 
 // TestPageRankingUnavailable checks a node that keeps no block back to the
-// span the ranking needs: the page says from which height it keeps them.
+// span the ranking needs: the page says from which height it keeps them,
+// and offers no ⓘ.
 func TestPageRankingUnavailable(t *testing.T) {
 	onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
 		sc := rankingFromHeight(blocks.Progress{
@@ -569,11 +606,13 @@ func TestPageRankingUnavailable(t *testing.T) {
 		e.must(e.expect(rankingState).ToHaveText("This node keeps no blocks below #1,000, and the ranking needs the last 180 days of blocks."))
 		e.must(e.expect(rankingState + " .rk-bar").ToHaveCount(0))
 		e.must(e.expect(rankingMeta).ToHaveCount(0))
+		e.must(e.expect(rankingHow).ToBeHidden())
 	})
 }
 
 // TestPageRankingWaiting checks a ranking ready with no day published yet,
-// here with the chain id not read: a line says so, and no table shows.
+// here with the chain id not read: a line says so, and no table shows, nor
+// the ⓘ.
 func TestPageRankingWaiting(t *testing.T) {
 	onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
 		sc := rankingHealthy()
@@ -582,6 +621,7 @@ func TestPageRankingWaiting(t *testing.T) {
 		e.must(e.expect(rankingState).ToHaveText("The ranking is being computed for today."))
 		e.must(e.expect(rankingMeta).ToHaveCount(0))
 		e.must(e.expect(rankingTable).ToHaveCount(0))
+		e.must(e.expect(rankingHow).ToBeHidden())
 	})
 }
 
@@ -670,7 +710,7 @@ func TestPageRankingRedrawKeepsTheFocus(t *testing.T) {
 	}{
 		{"a header", desktop, func(e *pageEnv) playwright.Locator { return inPanel(e, "thead th > button").Nth(2) }},
 		{"a name", desktop, func(e *pageEnv) playwright.Locator { return inPanel(e, ".rk-wrap a.val-link").Nth(2) }},
-		{"how", desktop, func(e *pageEnv) playwright.Locator { return inPanel(e, ".rk-meta button.rk-how") }},
+		{"how", desktop, func(e *pageEnv) playwright.Locator { return e.Page.Locator(rankingHow) }},
 		{"a card's rank", phone, func(e *pageEnv) playwright.Locator { return bravoCard(e).Locator(".rk-rank") }},
 		{"a card's name", phone, func(e *pageEnv) playwright.Locator { return bravoCard(e).Locator("a.val-link") }},
 		{"a card's label", phone, func(e *pageEnv) playwright.Locator { return bravoCard(e).Locator(".peer-card-k").Nth(2) }},
@@ -824,11 +864,11 @@ func rankingNetworkPopovers() []rankingPartPopover {
 		}
 		return append(l, "Counted", "Uptime", "Sub-score (95 % → 0, 99.9 % → 1)", "Points")
 	}
-	// outageStarts are delta's outages' first blocks: the first n hours
-	// of 2026-11-12.
+	// outageStarts are delta's outages' first blocks, newest first, as
+	// the popover lists them: the first n hours of 2026-11-12.
 	outageStarts := func(n int) []string {
 		var l []string
-		for hour := 1; hour <= n; hour++ {
+		for hour := n; hour >= 1; hour-- {
 			l = append(l, fmt.Sprintf("Nov 12, %02d:00 UTC", hour))
 		}
 		return l
@@ -858,7 +898,7 @@ func rankingNetworkPopovers() []rankingPartPopover {
 			values: []string{"none", "1 block", "1.000", "20.0 of 20.0"},
 		}},
 		{delta, "outages", rowsPopover{
-			title:    outagesTitle,
+			title:    outagesTitle + ": 10 outages · 100 blocks · 3 h 20 min",
 			labels:   append(outageStarts(10), "Longest absence", "Sub-score (0 → 1, 10 → 0)", "Points"),
 			values:   append(repeat("10 blocks · 20 min 00 s", 10), "10 blocks", "0.000", "0.0 of 25.0"),
 			swatches: repeat(redColor, 10),
@@ -1121,6 +1161,25 @@ func TestPageRankingHiddenPopover(t *testing.T) {
 	})
 }
 
+// TestPageRankingNameOpensPage checks that a click anywhere in an entry's
+// name cell, beside its name too, opens its validator's page, copying
+// nothing; on a phone, a tap anywhere on its card beside its controls.
+func TestPageRankingNameOpensPage(t *testing.T) {
+	onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
+		e := openPage(t, p, rankingNetwork(t), rankingShown())
+		link := e.Page.GetByRole("link", playwright.PageGetByRoleOptions{Name: "bravo", Exact: playwright.Bool(true)})
+		holder := e.Page.Locator(rankingRows).Filter(playwright.LocatorFilterOptions{Has: link}).Locator("td").Nth(rankingColName)
+		if p == phone {
+			holder = e.Page.Locator(rankingCards + " > .peer-card").Filter(playwright.LocatorFilterOptions{Has: link})
+		}
+		e.must(e.Expect.Locator(holder).ToBeVisible())
+		expectCopiesNothing(e, func() {
+			e.pressBeside(holder)
+			e.expectValidatorReport("bravo")
+		})
+	})
+}
+
 // TestPageRankingExplainer checks "How is this ranked?": a modal dialog
 // named by its title, the focus on its Close button, its window, heights
 // and formula from the ranking shown and its curl line on the page's own
@@ -1135,10 +1194,10 @@ func TestPageRankingExplainer(t *testing.T) {
 		window     = "A fixed window. The 30 complete UTC days before today; for this ranking, " + rankingWindowSpan + "%s. " +
 			"A block counts on the UTC day of its header time. The ranking is recomputed daily, as soon as the first block after 00:00 UTC is stored."
 	)
-	// open opens the dialog from the meta line's button.
+	// open opens the dialog from its ⓘ, after the view toggle.
 	open := func(e *pageEnv) (dialog, closeBtn, how playwright.Locator) {
 		e.T.Helper()
-		how = e.Page.Locator(rankingMeta + " button.rk-how")
+		how = e.Page.Locator(rankingHow)
 		dialog, closeBtn = rankingDialog(e)
 		e.press(how)
 		e.must(e.Expect.Locator(dialog).ToBeVisible())
@@ -1241,7 +1300,7 @@ func TestPageRankingExplainFromTheURL(t *testing.T) {
 			t.Errorf("localStorage %s = %q, want it unset", validatorsViewKey, got)
 		}
 
-		how := e.Page.Locator(rankingMeta + " button.rk-how")
+		how := e.Page.Locator(rankingHow)
 		e.press(closeBtn)
 		e.must(e.expect(rankingModal).ToBeHidden())
 		e.must(e.Expect.Locator(how).ToBeFocused())

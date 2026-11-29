@@ -3,6 +3,7 @@
 package web
 
 import (
+	"encoding/json"
 	"math"
 	"regexp"
 	"slices"
@@ -159,6 +160,29 @@ func TestPageMapCard(t *testing.T) {
 		e.must(credit.ToHaveAttribute("href", "https://db-ip.com"))
 		e.must(credit.ToHaveAttribute("target", "_blank"))
 		e.must(credit.ToHaveAttribute("rel", "noopener"))
+	})
+}
+
+// TestPageMapTakesTheCardsWidth checks that the map and its list take the
+// card's whole width, inside its padding, on a wide screen as on a phone.
+func TestPageMapTakesTheCardsWidth(t *testing.T) {
+	onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
+		e := openPage(t, p, bootScenario())
+		e.publish(mapSnapshot(mapWorldPeers()...))
+		e.must(e.expect(mapCard).ToBeVisible())
+		got, err := e.Page.Evaluate(`() => {
+			const layout = document.querySelector('.map-layout')
+			const body = layout.parentElement
+			const cs = getComputedStyle(body)
+			return JSON.stringify([layout.getBoundingClientRect().width, body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)])
+		}`)
+		e.must(err)
+		var widths [2]float64
+		e.must(json.Unmarshal([]byte(got.(string)), &widths))
+		layout, body := widths[0], widths[1]
+		if math.Abs(layout-body) > 1 {
+			t.Errorf("the map and its list span %v px of the card's %v px", layout, body)
+		}
 	})
 }
 
@@ -569,7 +593,8 @@ func TestPageMapCrossHighlight(t *testing.T) {
 	expectMapDimmed(e, false)
 }
 
-// mapManyCountries are twenty peers, one per country, in a city of it.
+// mapManyCountries are thirty-two peers, one per country, in a city of it:
+// more than the list beside the map shows at once on a desktop.
 func mapManyCountries() []node.Peer {
 	cities := []struct {
 		cc       string
@@ -577,18 +602,30 @@ func mapManyCountries() []node.Peer {
 	}{
 		{"AR", -34.60, -58.38},
 		{"AU", -33.87, 151.21},
+		{"BE", 50.85, 4.35},
 		{"BR", -23.55, -46.63},
 		{"CA", 43.65, -79.38},
 		{"CL", -33.45, -70.67},
+		{"CO", 4.71, -74.07},
 		{"DE", 50.11, 8.68},
+		{"DK", 55.68, 12.57},
 		{"EG", 30.04, 31.24},
 		{"ES", 40.42, -3.70},
+		{"FI", 60.17, 24.94},
+		{"FR", 48.86, 2.35},
+		{"GR", 37.98, 23.73},
+		{"IE", 53.35, -6.26},
 		{"IN", 19.08, 72.88},
+		{"IT", 41.90, 12.50},
 		{"JP", 35.68, 139.69},
 		{"KE", -1.29, 36.82},
 		{"MX", 19.43, -99.13},
 		{"NG", 6.52, 3.38},
+		{"NL", 52.37, 4.90},
+		{"NO", 59.91, 10.75},
 		{"NZ", -36.85, 174.76},
+		{"PL", 52.23, 21.01},
+		{"PT", 38.72, -9.14},
 		{"RU", 55.76, 37.62},
 		{"SE", 59.33, 18.07},
 		{"SG", 1.35, 103.82},
@@ -608,10 +645,9 @@ func mapManyCountries() []node.Peer {
 // highlights the row without scrolling the list.
 func TestPageMapHoverScrollsList(t *testing.T) {
 	e := openPage(t, desktop, mapScenario(mapManyCountries()...))
-	e.must(e.expect(mapRows).ToHaveCount(20))
+	e.must(e.expect(mapRows).ToHaveCount(32))
 	// Thailand and the United States, the list's last two rows, start below
-	// its fold. The font sets how many rows fit: 17 of the 20 with Linux's,
-	// fewer with macOS's.
+	// its fold, whatever the font: the list beside the map shows about 20.
 	th := e.expect(mapRows + `[data-cc="TH"]`)
 	us := e.expect(mapRows + `[data-cc="US"]`)
 	e.must(th.Not().ToBeInViewport())

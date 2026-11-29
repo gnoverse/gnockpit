@@ -327,7 +327,7 @@ func TestPageEscapeUnderAHoveredPopover(t *testing.T) {
 // the table again: the same cell's ⓘ in the new table takes both.
 func TestPageFocusStaysThroughATableRedraw(t *testing.T) {
 	for _, tc := range []struct{ name, info string }{
-		{"validators", `#validators-body tr:has(td[data-copy="bravo"]) td:nth-child(4) .info-btn`},
+		{"validators", `#validators-body tr:has(td.val-name[data-highlight="bravo"]) td:nth-child(4) .info-btn`},
 		{"peers", `#peers-body tr:has(td[data-copy="eu-node"]) td:nth-child(4) .info-btn`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -588,7 +588,7 @@ func TestPagePopoverFollowsItsTarget(t *testing.T) {
 			// The keyboard holds the popover open where a pointer would not.
 			t.Run("keyboard, drawn again", func(t *testing.T) {
 				e := openPage(t, p, healthyNetwork())
-				info := `#validators-body tr:has(td[data-copy="bravo"]) td:nth-child(4) .info-btn`
+				info := `#validators-body tr:has(td.val-name[data-highlight="bravo"]) td:nth-child(4) .info-btn`
 				focusByKeyboard(e, info)
 				e.must(e.expect(pagePopover + " td.v").ToHaveText("203.0.113.11"))
 				snap := nextBlock()

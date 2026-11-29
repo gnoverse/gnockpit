@@ -366,8 +366,9 @@ func TestPageNetworkAppHash(t *testing.T) {
 		hex := appHashHex(pageHeight)
 		e.must(e.expect(hash + " .hash-hex").ToHaveText(hex))
 		e.must(e.expect(hash + " .hash-h").ToHaveText(fmt.Sprintf("(%d)", pageHeight)))
-		e.must(e.expect(hash).ToHaveClass("v hash ok"))
-		e.must(e.expect(hash+" .hash-hex").ToHaveCSS("color", bandColor["ok"]))
+		// The apphash has no state: the colour of a value.
+		e.must(e.expect(hash).ToHaveClass("v hash"))
+		e.must(e.expect(hash+" .hash-hex").ToHaveCSS("color", fgColor))
 		e.must(e.expect(hash+" .hash-h").ToHaveCSS("color", fg2Color))
 		e.must(e.expect(hash).Not().ToHaveAttribute("title", regexp.MustCompile(`.*`)))
 

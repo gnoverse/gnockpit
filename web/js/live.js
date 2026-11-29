@@ -8,7 +8,7 @@ import { renderAges } from './ages.js'
 import { showChainName } from './boot.js'
 import { compareSortValues } from './collate.js'
 import { $, clearChildren, mkEl, setText } from './dom.js'
-import { b64toHex } from './format.js'
+import { activeBand, b64toHex } from './format.js'
 import { renderMap } from './map.js'
 import { knownValAddrs, validatorName } from './names.js'
 import { scheduleRenderNetwork } from './network-state.js'
@@ -43,7 +43,7 @@ function setHashWithHeight(id, b64val, height) {
     num.textContent = '(' + height + ')'
     el.appendChild(num)
     el.setAttribute('data-copy', hex)
-    el.className = 'v hash ok'
+    el.className = 'v hash'
     popRows(el, '', [
         [null, 'hex', hex],
         [null, 'base64', b64val],
@@ -89,25 +89,20 @@ function handleStatus(d) {
 /** @param {SigningStats} d */
 function handleSigning(d) {
     if (!d) return
-    // The active count's band: ok when all are active, warn above
-    // ⅔ of them, err otherwise; the compact line shows it too.
+    live.lastSigning = d
+    // The active count in its band; the compact line shows it too.
     const activeCount = d.active_count + '/' + d.total_count
-    const activeBand =
-        d.active_count >= d.total_count
-            ? 'ok'
-            : d.active_count > (d.total_count * 2) / 3
-              ? 'warn'
-              : 'err'
+    const band = activeBand(d.active_count, d.total_count)
     const activeEl = $('ns-active')
     setText('ns-active', activeCount)
-    activeEl.className = 'v ' + activeBand
+    activeEl.className = 'v ' + band
     if (d.avg_block_ms > 0) {
         setText('ns-avgblock', (d.avg_block_ms / 1000).toFixed(1) + 's')
     }
     const avgStr =
         d.avg_block_ms > 0 ? (d.avg_block_ms / 1000).toFixed(1) + 's' : '-'
     $('ns-active-compact').replaceChildren(
-        mkEl('span', activeCount, activeBand),
+        mkEl('span', activeCount, band),
         ' · ' + avgStr + ' avg'
     )
 

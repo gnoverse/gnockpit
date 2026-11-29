@@ -99,7 +99,9 @@ func TestPageValidatorsTableRows(t *testing.T) {
 
 		nameCell := cell(valColName)
 		e.must(nameCell.ToHaveAttribute("data-highlight", name))
-		e.must(nameCell.ToHaveAttribute("data-copy", name))
+		// A click in the cell opens the validator's page: it copies
+		// nothing.
+		e.must(nameCell.Not().ToHaveAttribute("data-copy", regexp.MustCompile(`.*`)))
 		link := e.expect(validatorsCell(s.val, valColName) + " > a.val-link")
 		e.must(link.ToHaveText(name))
 		e.must(link.ToHaveAttribute("href", "?val="+addr))
@@ -127,7 +129,7 @@ func TestPageValidatorsTableRows(t *testing.T) {
 		// The powers sum to 100: each is its own share.
 		e.must(cell(valColVP).ToHaveText(fmt.Sprintf("%d (%d%%)", s.val.power, s.val.power)))
 		e.must(cell(valColVP).ToHaveAttribute("data-copy", strconv.FormatInt(s.val.power, 10)))
-		e.must(cell(valColVP).ToHaveCSS("font-size", "12px"))
+		e.must(cell(valColVP).ToHaveCSS("font-size", "13px"))
 		e.must(e.expect(validatorsCell(s.val, valColVP)+" > span").ToHaveCSS("color", fg2Color))
 
 		if name == "alpha" {
@@ -336,42 +338,22 @@ func TestPageValidatorsCardPopover(t *testing.T) {
 	e.must(e.expect(pagePopover + " td.v").ToHaveText([]string{"5", "3", "2", "3 (counted as signed)"}))
 }
 
-// TestPageValidatorsCardCopy checks that a click on a validator's card
-// copies the validator: its name, address, key and voting power, a line
-// each; a click on its misses of the last 100 blocks shows their split, and
-// one on its name opens its page, neither copying. On a phone the toast
-// says so.
-func TestPageValidatorsCardCopy(t *testing.T) {
+// TestPageValidatorsCardOpensPage checks that a tap on a validator's card,
+// beside its name too, opens its page, copying nothing; a tap on its misses
+// of the last 100 blocks shows their split instead.
+func TestPageValidatorsCardOpensPage(t *testing.T) {
 	onProfiles(t, []profile{tablet, phone}, func(t *testing.T, p profile) {
 		e := openPage(t, p, specNetwork(validatorsSortSpecs()...), withInstalledClock())
 		e.runFor(time.Second)
 		card := validatorEntryAt(phone, valBravo.address())
 		e.must(e.expect(card).ToBeVisible())
-		e.press(e.Page.Locator(card + " .peer-card-k").First())
-		expectToast(e, "Copied!")
-		if p == phone {
-			return
-		}
-		want := strings.Join([]string{
-			"bravo",
-			"address: " + valBravo.address(),
-			"pubkey: " + valBravo.pubKey().Bech32(),
-			"vp: 30 (30%)",
-		}, "\n")
-		if got := e.clipboard(); got != want {
-			t.Errorf("clipboard = %q, want %q", got, want)
-		}
-		fadeToast(e)
-
-		// Another card's misses and name: a copy would take alpha's lines.
-		e.must(e.Page.Locator(validatorsCardValue(valAlpha, "miss 100")).Click())
+		e.press(e.Page.Locator(validatorsCardValue(valAlpha, "miss 100")))
 		e.must(e.expect(pagePopover + " .t").ToHaveText("last 100 blocks"))
-		e.must(e.Page.Locator(validatorEntryAt(phone, valAlpha.address()) + " a.val-link").Click())
-		e.must(e.expect("#val-modal").ToHaveClass(modalOpenClass))
-		e.must(e.expect(".copy-toast").ToHaveAttribute("style", toastClear))
-		if got := e.clipboard(); got != want {
-			t.Errorf("after the clicks on alpha's misses and name: clipboard = %q, want bravo's, unchanged", got)
-		}
+		e.must(e.expect("#val-modal").Not().ToHaveClass(modalOpenClass))
+		expectCopiesNothing(e, func() {
+			e.press(e.Page.Locator(card + " .peer-card-k").First())
+			e.expectValidatorReport("bravo")
+		})
 	})
 }
 
@@ -1463,29 +1445,57 @@ func TestPageValidatorsHighlightSurvivesRedraw(t *testing.T) {
 	})
 }
 
-// TestPageValidatorsCardLinkCopiesNothing checks that a click on a card's
-// name with a modifier key, which opens the validator's page in a new tab,
-// copies nothing, like a plain click on it.
-func TestPageValidatorsCardLinkCopiesNothing(t *testing.T) {
+// TestPageValidatorsCardLinkOpensANewTab checks that a click on a card's
+// name with a modifier key opens the validator's page in a new tab alone:
+// this page is unchanged, its page closed, nothing copied.
+func TestPageValidatorsCardLinkOpensANewTab(t *testing.T) {
 	e := openPage(t, tablet, healthyNetwork(), withInstalledClock())
 	e.runFor(time.Second)
-	bravo := validatorEntryAt(phone, valBravo.address())
-	e.must(e.Page.Locator(bravo + " .peer-card-k").First().Click())
-	expectToast(e, "Copied!")
-	copied := e.clipboard()
-	fadeToast(e)
-
 	link := e.Page.Locator(validatorEntryAt(phone, valAlpha.address()) + " a.val-link")
-	opened, err := e.Ctx.ExpectPage(func() error {
-		return link.Click(playwright.LocatorClickOptions{Modifiers: []playwright.KeyboardModifier{*playwright.KeyboardModifierControlOrMeta}})
+	expectCopiesNothing(e, func() {
+		opened, err := e.Ctx.ExpectPage(func() error {
+			return link.Click(playwright.LocatorClickOptions{Modifiers: []playwright.KeyboardModifier{*playwright.KeyboardModifierControlOrMeta}})
+		})
+		e.must(err)
+		e.must(e.Expect.Page(opened).ToHaveURL(e.ts.URL + "/?val=" + valAlpha.address()))
+		e.must(e.Expect.Locator(opened.Locator("#val-title")).ToHaveText("alpha"))
 	})
+	e.must(e.expect("#val-modal").Not().ToHaveClass(modalOpenClass))
+}
+
+// TestPageValidatorsNameOpensPage checks the Name column: a click anywhere
+// in a validator's name cell, beside its name too, opens its page, copying
+// nothing.
+func TestPageValidatorsNameOpensPage(t *testing.T) {
+	e := openPage(t, desktop, healthyNetwork(), withInstalledClock())
+	e.runFor(time.Second)
+	expectCopiesNothing(e, func() {
+		e.pressBeside(e.Page.Locator(validatorsCell(valBravo, valColName)))
+		e.expectValidatorReport("bravo")
+	})
+}
+
+// TestPageValidatorsNameSelectsText checks that selecting text by dragging
+// across a validator's name cell, from beside the name onto it, selects it
+// and opens no page: the browser clicks the cell the drag ends in.
+func TestPageValidatorsNameSelectsText(t *testing.T) {
+	e := openPage(t, desktop, healthyNetwork())
+	cell := e.Page.Locator(validatorsCell(valBravo, valColName))
+	e.must(e.Expect.Locator(cell).ToBeVisible())
+	e.must(cell.ScrollIntoViewIfNeeded())
+	e.must(e.Expect.Locator(cell).ToBeInViewport())
+	box := boxOf(e, validatorsCell(valBravo, valColName))
+	y := box.Y + box.Height/2
+	e.must(e.Page.Mouse().Move(box.X+box.Width-2, y))
+	e.must(e.Page.Mouse().Down())
+	e.must(e.Page.Mouse().Move(box.X+12, y, playwright.MouseMoveOptions{Steps: playwright.Int(5)}))
+	e.must(e.Page.Mouse().Up())
+	selected, err := e.Page.Evaluate(`() => String(getSelection())`)
 	e.must(err)
-	e.must(e.Expect.Page(opened).ToHaveURL(e.ts.URL + "/?val=" + valAlpha.address()))
-	e.must(e.Expect.Locator(opened.Locator("#val-title")).ToHaveText("alpha"))
-	e.must(e.expect(".copy-toast").ToHaveAttribute("style", toastClear))
-	if got := e.clipboard(); got != copied {
-		t.Errorf("after a modified click on a card's name: clipboard = %q, want it unchanged (%q)", got, copied)
+	if s, _ := selected.(string); strings.TrimSpace(s) == "" {
+		t.Errorf("selection = %q, want the name's text", selected)
 	}
+	e.must(e.expect("#val-modal").Not().ToHaveClass(modalOpenClass))
 }
 
 // TestPageValidatorsSortArrowJoinsItsLabel checks the sort arrow of a header

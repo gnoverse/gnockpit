@@ -4,6 +4,7 @@
 /** @import { Peer } from '../types/node.js' */
 /** @import { DeclaredNode } from '../types/server.js' */
 /** @import { PopRow } from './popover.js' */
+/** @import { SummaryPart } from './sections.js' */
 
 import { compareNames } from './collate.js'
 import { countryFlag, countryName } from './countries.js'
@@ -12,6 +13,7 @@ import { $, $svg, clearChildren, SVG_NS } from './dom.js'
 import { pointedElement } from './pointer.js'
 import { popRows } from './popover.js'
 import { present } from './present.js'
+import { foldSummary } from './sections.js'
 import { live } from './state.js'
 
 /**
@@ -537,31 +539,94 @@ let lastByCountry = new Map()
 /** @type {Counts} */
 let lastByProvider = new Map()
 
-// renderSideList lists the last map's nodes by the list's mode.
+// renderSideList lists the last map's nodes by the list's mode, and
+// sets the map's folded summary.
 function renderSideList() {
     const list = $('map-country-list')
     clearChildren(list)
-    if (mapListMode === 'provider') renderProviderList(list, lastByProvider)
-    else renderCountryList(list, lastByCountry)
+    const provider = mapListMode === 'provider'
+    const rows = provider
+        ? byProviderOrder(lastByProvider)
+        : byCountryOrder(lastByCountry)
+    if (provider) renderProviderList(list, rows)
+    else renderCountryList(list, rows)
+    summarizeMap(rows, provider)
 }
 
-// renderProviderList builds one row per cloud provider, count desc,
-// ties in name order (compareNames), Unknown last. Rows carry
-// data-prov so hovering them cross-highlights the Provider columns
-// in the peer/validator tables.
+// summarizeMap sets the map's folded summary, as its side list counts
+// in rows, by provider or by country: the nodes, the countries (or
+// providers) they are in, and the three with most, Unknown not among
+// them.
 /**
- * @param {HTMLElement} list
- * @param {Counts} byProvider
+ * @param {[string, number][]} rows
+ * @param {boolean} provider
  */
-function renderProviderList(list, byProvider) {
-    const provs = Array.from(byProvider).sort(function ([a, na], [b, nb]) {
+function summarizeMap(rows, provider) {
+    const named = rows.filter(([key]) => key !== 'Unknown')
+    const total = rows.reduce((sum, [, n]) => sum + n, 0)
+    /** @type {SummaryPart[]} */
+    const parts = [
+        [String(total), ''],
+        (total === 1 ? ' node' : ' nodes') + (provider ? ' at ' : ' in '),
+        [String(named.length), ''],
+        provider
+            ? named.length === 1
+                ? ' provider'
+                : ' providers'
+            : named.length === 1
+              ? ' country'
+              : ' countries',
+    ]
+    for (const [key, n] of named.slice(0, 3))
+        parts.push(' · ' + (provider ? key : countryName(key)) + ' ', [
+            String(n),
+            '',
+        ])
+    foldSummary('map', parts)
+}
+
+// byProviderOrder is byProvider in the side list's order: count desc,
+// ties in name order (compareNames), Unknown last.
+/**
+ * @param {Counts} byProvider
+ * @returns {[string, number][]}
+ */
+function byProviderOrder(byProvider) {
+    return Array.from(byProvider).sort(function ([a, na], [b, nb]) {
         if (a === 'Unknown') return 1
         if (b === 'Unknown') return -1
         const d = nb - na
         if (d !== 0) return d
         return compareNames(a, b)
     })
-    provs.forEach(function ([prov, n]) {
+}
+
+// byCountryOrder is byCountry in the side list's order: count desc,
+// ties in country-name order, Unknown last.
+/**
+ * @param {Counts} byCountry
+ * @returns {[string, number][]}
+ */
+function byCountryOrder(byCountry) {
+    return Array.from(byCountry).sort(function ([a, na], [b, nb]) {
+        if (a === 'Unknown') return 1
+        if (b === 'Unknown') return -1
+        const d = nb - na
+        if (d !== 0) return d
+        return compareNames(countryName(a), countryName(b))
+    })
+}
+
+// renderProviderList builds one row per cloud provider of rows, in the
+// side list's order (byProviderOrder). Rows carry
+// data-prov so hovering them cross-highlights the Provider columns
+// in the peer/validator tables.
+/**
+ * @param {HTMLElement} list
+ * @param {[string, number][]} rows
+ */
+function renderProviderList(list, rows) {
+    rows.forEach(function ([prov, n]) {
         const row = document.createElement('div')
         row.className = 'country-row'
         row.setAttribute('role', 'listitem')
@@ -578,22 +643,14 @@ function renderProviderList(list, byProvider) {
     })
 }
 
-// renderCountryList builds one row per country, count descending,
-// ties in the order of the names shown (compareNames), Unknown
-// always last.
+// renderCountryList builds one row per country of rows, in the side
+// list's order (byCountryOrder).
 /**
  * @param {HTMLElement} list
- * @param {Counts} byCountry
+ * @param {[string, number][]} rows
  */
-function renderCountryList(list, byCountry) {
-    const codes = Array.from(byCountry).sort(function ([a, na], [b, nb]) {
-        if (a === 'Unknown') return 1
-        if (b === 'Unknown') return -1
-        const d = nb - na
-        if (d !== 0) return d
-        return compareNames(countryName(a), countryName(b))
-    })
-    codes.forEach(function ([code, n]) {
+function renderCountryList(list, rows) {
+    rows.forEach(function ([code, n]) {
         const row = document.createElement('div')
         row.className = 'country-row'
         row.setAttribute('role', 'listitem')

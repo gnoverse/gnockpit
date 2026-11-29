@@ -5,11 +5,12 @@
 /** @import { PopRow } from './popover.js' */
 
 import { compareNames } from './collate.js'
-import { $, clearChildren, mkEl } from './dom.js'
+import { $, $in, clearChildren, mkEl } from './dom.js'
 import { focusPlace, focusPlaceIn } from './focus.js'
 import { b64toHex, twoDigits } from './format.js'
 import { popRows } from './popover.js'
 import { present } from './present.js'
+import { isFolded } from './sections.js'
 import { live } from './state.js'
 import { storageGet, storageSet } from './storage.js'
 
@@ -17,7 +18,9 @@ let lastRecentBlockHeight = 0
 
 // renderRecentBlocks draws a box per block of blocks, which come
 // oldest first: the newest block's box first, flashing when the block
-// is new. Without blocks the card stays as it is.
+// is new. Without blocks the card stays as it is. The boxes are
+// compact while the compact box is ticked, and while the section is
+// folded: its strip of blocks is then its summary.
 /** @param {BlockInfo[] | null} blocks */
 export function renderRecentBlocks(blocks) {
     const container = $('recent-blocks')
@@ -26,12 +29,19 @@ export function renderRecentBlocks(blocks) {
     container.style.display = ''
     const focused = focusPlaceIn(body)
     clearChildren(body)
-    if (rbCompact) {
+    // Folded, the strip fits beside the title: its boxes as high as the
+    // title's line, as narrow as fitting them all takes, spaced by the
+    // strip's gap alone (an info button's margin dropped).
+    const folded = isFolded('recent-blocks')
+    const compact = rbCompact || folded
+    if (compact) {
         const rbGap = window.innerWidth < 600 ? '1px' : '2px'
         body.style.cssText =
             'display:flex;gap:' +
             rbGap +
-            ';padding-bottom:4px;font-size:11px;overflow:hidden'
+            ';padding-bottom:' +
+            (folded ? '0' : '4px') +
+            ';font-size:11px;overflow:hidden'
     } else {
         body.style.cssText =
             'display:flex;gap:2px;overflow-x:auto;white-space:nowrap;padding-bottom:4px;font-size:11px'
@@ -53,7 +63,7 @@ export function renderRecentBlocks(blocks) {
             tabindex: i === blocks.length - 1 ? '0' : '-1',
             'data-key': b.height,
         })
-        if (rbCompact) {
+        if (compact) {
             // A compact box shows no text: its name says which
             // block it is.
             box.setAttribute('aria-label', 'block #' + b.height)
@@ -62,19 +72,22 @@ export function renderRecentBlocks(blocks) {
                 border +
                 ';background:' +
                 bg +
-                ';height:28px;cursor:default;flex:1;min-width:3px'
+                ';height:' +
+                (folded ? '16px' : '28px') +
+                ';cursor:default;flex:1;min-width:' +
+                (folded ? '0' : '3px') +
+                (folded ? ';margin:0' : '')
         } else {
             box.style.cssText =
                 'display:inline-flex;flex-direction:column;align-items:center;padding:2px 4px;border-radius:3px;border:1px solid ' +
                 border +
                 ';background:' +
                 bg +
-                ';min-width:32px;font-size:8px;cursor:default;flex-shrink:0'
+                ';min-width:32px;font-size:11px;cursor:default;flex-shrink:0'
             const hSpan = mkEl('div', b.height, null)
             hSpan.style.color = 'var(--fg2)'
             const sSpan = mkEl('div', b.signers + '/' + b.total, null)
             sSpan.style.fontWeight = 'bold'
-            sSpan.style.fontSize = '10px'
             box.appendChild(hSpan)
             box.appendChild(sSpan)
         }
@@ -236,4 +249,12 @@ export function start() {
         storageSet('rb-compact', rbCompact ? 'true' : 'false')
         renderRecentBlocks(live.lastRecentBlocks)
     })
+    // Folded, the section draws its boxes compact; opened, as the
+    // compact box says.
+    $in(document, 'h2[data-section="recent-blocks"]').addEventListener(
+        'section-fold',
+        function () {
+            renderRecentBlocks(live.lastRecentBlocks)
+        }
+    )
 }

@@ -31,7 +31,7 @@ func TestPageHead(t *testing.T) {
 		e.must(e.expect("html").ToHaveAttribute("lang", "en"))
 		e.must(e.expect("meta[charset]").ToHaveAttribute("charset", "utf-8"))
 		e.must(e.expect(`meta[name="viewport"]`).ToHaveAttribute("content", "width=device-width, initial-scale=1"))
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("gnockpit"))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit"))
 		e.must(e.expect("#page-title").ToHaveText("Gnockpit"))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", "#1a2332"))
 
@@ -64,12 +64,13 @@ func TestPageHead(t *testing.T) {
 
 // TestPageChainTitle checks the chain's names: the chain-id row reads the
 // chain id, the title and heading read the display name (--chain-name, else
-// the chain id), and the theme colour is the one Go derives from it for the
-// icons.
+// the chain id), its first letter in capital, and the theme colour is the
+// one Go derives from the display name as given for the icons.
 func TestPageChainTitle(t *testing.T) {
-	for _, tc := range []struct{ name, chainName, display string }{
-		{name: "chain id", display: pageChainID},
-		{name: "chain name", chainName: "test13", display: "test13"},
+	for _, tc := range []struct{ name, chainName, display, title string }{
+		{name: "chain id", display: pageChainID, title: "Test-13"},
+		{name: "chain name", chainName: "test13", display: "test13", title: "Test13"},
+		{name: "a capital already", chainName: "Mainnet", display: "Mainnet", title: "Mainnet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
@@ -77,8 +78,8 @@ func TestPageChainTitle(t *testing.T) {
 				sc.chainName = tc.chainName
 				e := openPage(t, p, sc)
 				e.must(e.expect("#d-network").ToHaveText(pageChainID))
-				e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit " + tc.display))
-				e.must(e.expect("#page-title").ToHaveText("Gnockpit " + tc.display))
+				e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit " + tc.title))
+				e.must(e.expect("#page-title").ToHaveText("Gnockpit " + tc.title))
 				e.must(e.expect(themeColorMeta).ToHaveAttribute("content", icon.ChainColor(tc.display).BG))
 			})
 		})
@@ -98,7 +99,7 @@ func TestPageChainTitleWithoutChainID(t *testing.T) {
 		e.publish(snap)
 		e.must(e.expect("#d-block").ToHaveText(strconv.Itoa(pageHeight)))
 		e.must(e.expect("#d-network").ToHaveText("-"))
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("gnockpit"))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit"))
 		e.must(e.expect("#page-title").ToHaveText("Gnockpit"))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", "#1a2332"))
 	})
@@ -116,13 +117,13 @@ func TestPageTitleUsesChainNameFirst(t *testing.T) {
 		e.navigate("/")
 
 		e.must(e.expect("#d-network").ToHaveText(pageChainID))
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("gnockpit"))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit"))
 		e.must(e.expect("#page-title").ToHaveText("Gnockpit"))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", "#1a2332"))
 
 		boot.release()
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit test13"))
-		e.must(e.expect("#page-title").ToHaveText("Gnockpit test13"))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit Test13"))
+		e.must(e.expect("#page-title").ToHaveText("Gnockpit Test13"))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", icon.ChainColor("test13").BG))
 	})
 }
@@ -141,13 +142,13 @@ func TestPageTitleUsesChainIDWhenBootFails(t *testing.T) {
 		failed.awaitFailure()
 
 		e.must(e.expect("#d-network").ToHaveText(pageChainID))
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit " + pageChainID))
-		e.must(e.expect("#page-title").ToHaveText("Gnockpit " + pageChainID))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle(pageTitle))
+		e.must(e.expect("#page-title").ToHaveText(pageTitle))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", icon.ChainColor(pageChainID).BG))
 
 		e.runFor(readBootEvery)
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit test13"))
-		e.must(e.expect("#page-title").ToHaveText("Gnockpit test13"))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit Test13"))
+		e.must(e.expect("#page-title").ToHaveText("Gnockpit Test13"))
 		e.must(e.expect(themeColorMeta).ToHaveAttribute("content", icon.ChainColor("test13").BG))
 	})
 }
@@ -191,7 +192,7 @@ func TestPageBootPollRecovers(t *testing.T) {
 func TestPageBootReadIsBounded(t *testing.T) {
 	onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
 		e := openPage(t, p, healthyNetwork(), withInstalledClock())
-		e.must(e.Expect.Page(e.Page).ToHaveTitle("Gnockpit " + pageChainID))
+		e.must(e.Expect.Page(e.Page).ToHaveTitle(pageTitle))
 		panel := e.expect("#boot-panel")
 		tick := func(d time.Duration) func() error {
 			return func() error {

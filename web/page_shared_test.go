@@ -28,6 +28,45 @@ func (e *pageEnv) press(l playwright.Locator) {
 	e.must(l.Click())
 }
 
+// pressBeside presses the element l locates beside its content: in its right
+// padding, at mid-height, inside l and on none of its children.
+func (e *pageEnv) pressBeside(l playwright.Locator) {
+	e.T.Helper()
+	v, err := l.Evaluate(`(el) => [el.clientWidth, el.clientHeight, parseFloat(getComputedStyle(el).paddingRight)]`, nil)
+	e.must(err)
+	m := decodeValue[[3]float64](e.T, v)
+	if m[2] < 2 {
+		e.T.Fatalf("%v: right padding %.1f px, too thin to press in", l, m[2])
+	}
+	// The position is from the top-left corner of l's padding box.
+	at := &playwright.Position{X: m[0] - m[2]/2, Y: m[1] / 2}
+	if e.profile.touch() {
+		e.must(l.Tap(playwright.LocatorTapOptions{Position: at}))
+		return
+	}
+	e.must(l.Click(playwright.LocatorClickOptions{Position: at}))
+}
+
+// expectCopiesNothing checks that act copies nothing: the copy toast is not
+// shown, its style never set or set faded, and, on Chromium, whose
+// clipboard a test reads, the clipboard keeps the text written before act.
+// The read comes after act, so after any copy act started.
+func expectCopiesNothing(e *pageEnv, act func()) {
+	e.T.Helper()
+	const before = "written before"
+	if e.profile.browser == chromium {
+		_, err := e.Page.Evaluate(`(s) => navigator.clipboard.writeText(s)`, before)
+		e.must(err)
+	}
+	act()
+	if e.profile.browser == chromium {
+		if got := e.clipboard(); got != before {
+			e.T.Errorf("clipboard = %q, want %q, the text written before", got, before)
+		}
+	}
+	e.must(e.expect(".copy-toast").Not().ToHaveAttribute("style", toastOpaque))
+}
+
 // point taps the element l locates on a touch screen, or hovers it with the
 // pointer coming from the page's corner, once l is scrolled into view and
 // the scroll's event has passed: a scroll hides popovers, and an
@@ -280,7 +319,14 @@ func textRight(e *pageEnv, selector string) float64 {
 // first element selector matches.
 func pseudoContent(e *pageEnv, selector, pseudo string) string {
 	e.T.Helper()
-	v, err := e.Page.Evaluate(`([sel, pseudo]) => getComputedStyle(document.querySelector(sel), pseudo).content`, []string{selector, pseudo})
+	return pseudoStyle(e, selector, pseudo, "content")
+}
+
+// pseudoStyle returns the computed value of the CSS property of the
+// pseudo-element of the first element selector matches.
+func pseudoStyle(e *pageEnv, selector, pseudo, property string) string {
+	e.T.Helper()
+	v, err := e.Page.Evaluate(`([sel, pseudo, property]) => getComputedStyle(document.querySelector(sel), pseudo).getPropertyValue(property)`, []string{selector, pseudo, property})
 	e.must(err)
 	s, _ := v.(string)
 	return s
@@ -369,10 +415,10 @@ func sectionToggle(key string) string {
 func expectSectionFolded(e *pageEnv, key string, folded bool) {
 	e.T.Helper()
 	title := e.expect(sectionTitle(key))
-	body := e.expect(fmt.Sprintf(`.card:has(> .card-header-row > %s) > .section-body`, sectionTitle(key)))
-	arrow := `"▾"`
+	body := e.expect(sectionCard(key) + " > .section-body")
+	arrow := `"▼"`
 	if folded {
-		arrow = `"▸"`
+		arrow = `"▶"`
 		e.must(title.ToHaveClass(regexp.MustCompile(`\bcollapsed\b`)))
 		e.must(body.ToBeHidden())
 	} else {
@@ -466,6 +512,11 @@ const storageBlocked = `Object.defineProperty(window, 'localStorage', {
 // sectionTitle is the selector of the title of the section named key.
 func sectionTitle(key string) string {
 	return fmt.Sprintf(`h2[data-section="%s"]`, key)
+}
+
+// sectionCard is the selector of the card of the section named key.
+func sectionCard(key string) string {
+	return fmt.Sprintf(`.card:has(> .card-header-row > %s)`, sectionTitle(key))
 }
 
 // ---- Window

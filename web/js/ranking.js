@@ -23,7 +23,6 @@ import {
     explainRanking,
     HEAD_HELP,
     hiddenHelp,
-    howButton,
     inSetHours,
     MIN_HOURS,
     openExplainer,
@@ -71,6 +70,7 @@ export function start() {
             ' h (7 days) in the set within the window',
     }
     const panel = $('validators-ranking')
+    const validatorsCard = $('validators-card')
     let gen = 0 // the read chain in force: showing the view starts another
     let timer = 0
     // chain ends the chain in force: showing or hiding the view aborts
@@ -186,7 +186,7 @@ export function start() {
 
     // render shows the last answer and the last read's error, unless
     // the panel shows them already, the keyboard's focus kept on the
-    // control it was on (data-key: the meta line's controls, the
+    // control it was on (data-key: the caption's controls, the
     // header row, each operator's row and card). An answer that
     // breaks the server's contract, which it cannot draw, it replaces
     // with a line saying so.
@@ -212,6 +212,9 @@ export function start() {
         panel.replaceChildren(...out)
         focusPlace(focused)
         shown = now
+        // The ⓘ opening the dialog shows only beside a ranking drawn,
+        // which fills the dialog's figures (explainRanking).
+        validatorsCard.classList.toggle('rk-ranked', ranked)
         // Only a ranking drawn fills the dialog's figures: a failed
         // read, a state without a ranking or a draw that throws keeps
         // the wait. Another dialog open (a validator's page, the
@@ -295,11 +298,11 @@ export function start() {
     }
 
     // ---- The ranking
-    // rankingOf builds the ranking pub: its meta line, the table and
-    // the cards; the excluded operators left out when hideExcluded,
-    // the meta line counting them. A line takes the place of a list
-    // with no entry. The dialog explaining the ranking takes pub's
-    // figures.
+    // rankingOf builds the ranking pub: the table and the cards, then
+    // its details as a caption (meta); the excluded operators left out
+    // when hideExcluded, the caption counting them. A line takes the
+    // place of a list with no entry. The dialog explaining the ranking
+    // takes pub's figures.
     /**
      * @param {Published} pub
      * @param {boolean} hideExcluded
@@ -319,13 +322,13 @@ export function start() {
         explainRanking(pub)
         if (!listed.length)
             return [
-                meta(pub, hidden),
                 mkEl('div', noneListed(hidden.length), 'rk-state'),
+                meta(pub, hidden),
             ]
-        return [meta(pub, hidden), table(listed, pub), cards(listed, pub)]
+        return [table(listed, pub), cards(listed, pub), meta(pub, hidden)]
     }
     // noneListed says why a ranking lists no operator: the hidden
-    // operators, which the meta line counts, are every one in the set;
+    // operators, which the caption counts, are every one in the set;
     // with none hidden, the window holds no block, so no set either.
     /**
      * @param {number} hidden
@@ -335,9 +338,11 @@ export function start() {
         if (!hidden) return 'No validator to rank: the window holds no block.'
         return 'No community validator is in the set.'
     }
-    // meta writes the ranking's window, its heights unless it holds
-    // none, its formula, and the count of the excluded operators
-    // hidden, unless none is, whose popover names them.
+    // meta writes the ranking's details, the caption under its table,
+    // middle dots apart: its window, with its length and its heights
+    // unless it holds none; its formula and when it updates; and the
+    // count of the excluded operators hidden, unless none is, whose
+    // popover names them.
     /**
      * @param {Published} pub
      * @param {Entry[]} hidden
@@ -350,20 +355,21 @@ export function start() {
                 (Date.parse(pub.last_day) - Date.parse(pub.first_day)) /
                     86400000
             ) + 1
-        let span = days + ' days, ' + windowText(pub)
+        let span = windowText(pub) + ' (' + days + ' days'
         if (pub.last_height > 0)
             span +=
-                ' · heights ' +
+                ', heights ' +
                 thousands(pub.first_height) +
                 ' – ' +
                 thousands(pub.last_height)
-        m.append(
-            mkEl('span', span),
+        /** @type {HTMLElement[]} */
+        const parts = [
+            mkEl('span', span + ')'),
             mkEl(
                 'span',
                 'formula v' + pub.formula + ' · updated daily after 00:00 UTC'
-            )
-        )
+            ),
+        ]
         if (hidden.length) {
             const count = mkEl(
                 'button',
@@ -375,11 +381,12 @@ export function start() {
                 { type: 'button', 'data-key': 'hidden' }
             )
             hiddenHelp(count, hidden)
-            m.append(count)
+            parts.push(count)
         }
-        const how = howButton()
-        how.setAttribute('data-key', 'how')
-        m.append(how)
+        parts.forEach(function (part, i) {
+            if (i > 0) m.append(' · ')
+            m.append(part)
+        })
         return m
     }
     // table builds the table of entries of pub: each header a button
@@ -457,7 +464,9 @@ export function start() {
             { 'data-key': 'row ' + e.operator }
         )
         tr.appendChild(mkEl('td', rankText(e), 'rank'))
-        const name = mkEl('td')
+        // A click anywhere in the cell opens the validator's page
+        // (valpage.js), as one on its name does.
+        const name = mkEl('td', null, 'val-name')
         name.appendChild(nameLink(e))
         tr.appendChild(name)
         if (e.status === 'not_ranked_yet') {

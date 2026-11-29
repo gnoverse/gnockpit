@@ -240,7 +240,7 @@ export function start() {
      */
     function axisText(x, y, s) {
         const t = filled(
-            svgEl('text', { x: x, y: y, 'font-size': 10 }),
+            svgEl('text', { x: x, y: y, 'font-size': 11 }),
             'var(--fg2)'
         )
         t.textContent = s
@@ -1929,6 +1929,30 @@ export function start() {
         },
         true
     )
+    // A plain click anywhere in a validator's name cell (td.val-name),
+    // or on its card, beside its name too, opens its page as one on its
+    // name does; a control in either (a link, a button, a value with a
+    // popover, a card's RPC footer) keeps its own click. A peer's card,
+    // which links no page, copies the peer (node-lists.js). A drag that
+    // selects text ends in a click on the cell it ends in: the selection
+    // stays, and no page opens.
+    document.addEventListener('click', function (e) {
+        if (!(e.target instanceof Element)) return
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+            return
+        const selection = getSelection()
+        if (selection && !selection.isCollapsed) return
+        const holder = e.target.closest('td.val-name, .peer-card')
+        if (!holder) return
+        const a = holder.querySelector('a.val-link')
+        if (!(a instanceof HTMLAnchorElement)) return
+        const control = e.target.closest(
+            'a, button, .info-btn, [data-pop-rows], .peer-card-footer'
+        )
+        if (control && holder.contains(control)) return
+        const val = new URL(a.href).searchParams.get('val')
+        if (val) openValidator(val, a)
+    })
     // A reload keeps the entry an open pushed, so closing goes back.
     const initial = new URLSearchParams(location.search).get('val')
     if (initial) {
