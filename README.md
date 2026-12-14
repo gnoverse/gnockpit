@@ -933,15 +933,15 @@ not listed in that poll. `presence` is omitted when
 gnockpit could not read its store, for a peer with no node id, when no
 poll falls in the window, and for a peer never listed. Each validator also has:
 
-| Field                                            | Content                                                                                                |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `address`, `voting_power`, `spof`                | `spof`: it holds a third of the power or more; omitted for all while any validator's power is unknown. |
-| `inactive`                                       | Present, true, while it is flagged down.                                                               |
-| `missed_100`                                     | Blocks of the last 100 it missed: absent, or a vote for another block.                                 |
-| `other_block_100`, `nil_100`                     | Of those, the votes for another block; and its nil votes, counted as signed.                           |
-| `vote_delay_ms`                                  | The median delay of its precommits in the last 100 blocks; null without one.                           |
-| `missed_24h`                                     | Blocks it missed in the last 24 h, from the block history.                                             |
-| `missed_proposals_24h`, `expected_proposals_24h` | The proposals it missed in the last 24 h, of those it was expected to make.                            |
+| Field                                            | Content                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `address`, `voting_power`, `spof`                | `spof`: losing it drops the active voting power (that of the validators not `inactive`) below the 2/3+1 quorum, as the Network State's margin counts it; false for an inactive one; omitted for all while any validator's power is unknown, or while the active power is already below the quorum. |
+| `inactive`                                       | Present, true, while it is flagged down.                                                                                                                                                                                                                                                           |
+| `missed_100`                                     | Blocks of the last 100 it missed: absent, or a vote for another block.                                                                                                                                                                                                                             |
+| `other_block_100`, `nil_100`                     | Of those, the votes for another block; and its nil votes, counted as signed.                                                                                                                                                                                                                       |
+| `vote_delay_ms`                                  | The median delay of its precommits in the last 100 blocks; null without one.                                                                                                                                                                                                                       |
+| `missed_24h`                                     | Blocks it missed in the last 24 h, from the block history.                                                                                                                                                                                                                                         |
+| `missed_proposals_24h`, `expected_proposals_24h` | The proposals it missed in the last 24 h, of those it was expected to make.                                                                                                                                                                                                                        |
 
 ### `/api/stats`
 

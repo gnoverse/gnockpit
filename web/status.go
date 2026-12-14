@@ -126,8 +126,9 @@ type StatusValidator struct {
 	// declaration.
 	LocationDeclared bool   `json:"location_declared,omitempty"`
 	VotingPower      string `json:"voting_power,omitempty"`
-	// SPOF tells whether losing it drops the rest below quorum; nil while
-	// the total voting power is unknown.
+	// SPOF tells whether losing it drops the active voting power below the
+	// quorum, as spofOf gives it; nil while the total voting power is
+	// unknown or the active power is already below the quorum.
 	SPOF      *bool `json:"spof,omitempty"`
 	Inactive  bool  `json:"inactive,omitempty"`
 	Missed100 int   `json:"missed_100"`
@@ -154,14 +155,18 @@ type StatusReport struct {
 	Validators   []StatusValidator `json:"validators,omitempty"`
 }
 
-// isSPOF reports whether a validator holding vp of totalVP is a single point of
-// failure: losing it drops the remaining power below the 2/3+1 quorum.
-func isSPOF(vp, totalVP int) bool {
-	if totalVP <= 0 {
-		return false
+// spofOf tells whether a validator holding vp is a single point of failure
+// while active of total voting power signs, as the margin counts it: an active
+// one whose loss drops the active power below the 2/3+1 quorum, which would
+// halt consensus; never an inactive one, whose loss changes nothing. Nil while
+// the active power is already below the quorum, with no quorum left to lose.
+func spofOf(vp int, inactive bool, active, total int) *bool {
+	bft := total*2/3 + 1
+	if active < bft {
+		return nil
 	}
-	bft := (totalVP*2)/3 + 1
-	return totalVP-vp < bft
+	spof := !inactive && active-vp < bft
+	return &spof
 }
 
 // peersByValAddr indexes peers by the validator address they've been correlated
@@ -212,11 +217,11 @@ func (s *Server) buildStatusReport(snap *node.Snapshot, now time.Time) StatusRep
 		valopers, _ := s.Valopers()
 		declared := s.shownDeclarations(snap, valopers)
 		// Voting power as the payload lists it, each validator's from the
-		// set, parsed once, by its place. While one is unknown (unreadable,
-		// or a validator out of the set) so is the total, and so is each
-		// validator's spof.
+		// set, parsed once, by its place, and the active validators'. While
+		// one is unknown (unreadable, or a validator out of the set) so is
+		// the total, and so is each validator's spof.
 		vps := make([]int, len(votes.Validators))
-		totalVP, totalKnown := 0, true
+		totalVP, activeVP, totalKnown := 0, 0, true
 		for i, vi := range votes.Validators {
 			vp, err := strconv.Atoi(vi.VotingPower)
 			if err != nil {
@@ -225,6 +230,9 @@ func (s *Server) buildStatusReport(snap *node.Snapshot, now time.Time) StatusRep
 			}
 			vps[i] = vp
 			totalVP += vp
+			if !vi.Inactive {
+				activeVP += vp
+			}
 		}
 		rep.Validators = make([]StatusValidator, 0, len(votes.Validators))
 		for i, vi := range votes.Validators {
@@ -242,8 +250,7 @@ func (s *Server) buildStatusReport(snap *node.Snapshot, now time.Time) StatusRep
 				ExpectedProposals24h: vi.ExpectedProposals24h,
 			}
 			if totalKnown {
-				spof := isSPOF(vps[i], totalVP)
-				sv.SPOF = &spof
+				sv.SPOF = spofOf(vps[i], vi.Inactive, activeVP, totalVP)
 			}
 			sv.nodeLocation, sv.LocationDeclared = validatorLocationOf(vi.Address, declared, byAddr)
 			rep.Validators = append(rep.Validators, sv)

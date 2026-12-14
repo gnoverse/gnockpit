@@ -172,16 +172,7 @@ func TestPageValidatorsTableRows(t *testing.T) {
 func TestPageValidatorsCellsMatchTheAPI(t *testing.T) {
 	e := openPage(t, desktop, specNetwork(validatorsSortSpecs()...))
 	e.must(e.expect("#validators-body tr").ToHaveCount(4))
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.ts.URL+"/api/status", nil)
-	e.must(err)
-	res, err := http.DefaultClient.Do(req)
-	e.must(err)
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/status = %d, want %d", res.StatusCode, http.StatusOK)
-	}
-	var rep StatusReport
-	e.must(json.NewDecoder(res.Body).Decode(&rep))
+	rep := validatorsStatus(e)
 	if len(rep.Validators) != 4 {
 		t.Fatalf("/api/status lists %d validators, want 4", len(rep.Validators))
 	}
@@ -199,6 +190,22 @@ func TestPageValidatorsCellsMatchTheAPI(t *testing.T) {
 			t.Errorf("%s: missed popover rows = %q, want those of /api/status", v.Name, rows)
 		}
 	}
+}
+
+// validatorsStatus is what the page's server answers on /api/status.
+func validatorsStatus(e *pageEnv) StatusReport {
+	e.T.Helper()
+	req, err := http.NewRequestWithContext(e.T.Context(), http.MethodGet, e.ts.URL+"/api/status", nil)
+	e.must(err)
+	res, err := http.DefaultClient.Do(req)
+	e.must(err)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		e.T.Fatalf("GET /api/status = %d, want %d", res.StatusCode, http.StatusOK)
+	}
+	var rep StatusReport
+	e.must(json.NewDecoder(res.Body).Decode(&rep))
+	return rep
 }
 
 // validatorsDelayText and validatorsDelayClass are how the page writes and
@@ -958,8 +965,7 @@ func validatorsBandSpecs() []valSpec {
 // TestPageValidatorsBands checks the colours of a validator's values at
 // their thresholds, in the table and on the cards: no miss of the last 100
 // is ok, one a warning, a validator flagged down an error; no miss of the
-// last day is ok, up to 5 a warning, more an error; a validator holding a
-// third of the power is a single point of failure. Without a vote delay, a
+// last day is ok, up to 5 a warning, more an error. Without a vote delay, a
 // dash; without an expected proposal, no colour; a card without the
 // validator's node, a dash for its country and provider.
 func TestPageValidatorsBands(t *testing.T) {
@@ -978,9 +984,6 @@ func TestPageValidatorsBands(t *testing.T) {
 		} {
 			if p == desktop {
 				cell := func(col int) playwright.LocatorAssertions { return e.expect(validatorsCell(tc.val, col)) }
-				e.must(cell(valColSPOF).ToHaveText("yes"))
-				e.must(cell(valColSPOF).ToHaveClass("err"))
-				e.must(cell(valColSPOF).ToHaveCSS("color", validatorsRed))
 				e.must(cell(valColMissed).ToHaveText(tc.missed))
 				e.must(cell(valColMissed).ToHaveClass(tc.missedBand))
 				e.must(cell(valColMissed).ToHaveCSS("color", bandColor[tc.missedBand]))
@@ -995,8 +998,6 @@ func TestPageValidatorsBands(t *testing.T) {
 			// No validator here has a node among the peers.
 			e.must(value("country").ToHaveText("-"))
 			e.must(value("provider").ToHaveText("-"))
-			e.must(value("spof").ToHaveText("yes"))
-			e.must(value("spof").ToHaveClass("peer-card-v err"))
 			e.must(value("miss 100").ToHaveText(tc.missed))
 			e.must(value("miss 100").ToHaveClass("peer-card-v " + tc.missedBand))
 			e.must(value("miss 100").ToHaveCSS("color", bandColor[tc.missedBand]))
@@ -1013,6 +1014,57 @@ func TestPageValidatorsBands(t *testing.T) {
 		e.must(e.expect(props).Not().ToHaveAttribute("class", regexp.MustCompile(`.*`)))
 		e.must(e.expect(props).ToHaveCSS("color", fgColor))
 	})
+}
+
+// TestPageValidatorsSPOF checks whether a validator is a single point of
+// failure, on the active voting power as the margin counts it, in the table,
+// on the cards and in /api/status alike. With charlie inactive, the active
+// power is 90 of 100, over the quorum of 67: alpha's 30 is one, though under
+// a third of the total, as is delta's 55; bravo's 5 is none, nor is charlie,
+// whose loss changes nothing. With delta inactive too, the active power is
+// below the quorum, with none left to lose: each reads a grey "-", and
+// /api/status leaves spof out.
+func TestPageValidatorsSPOF(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		down []pageValidator
+		want []string // alpha's, bravo's, charlie's, delta's
+	}{
+		{"others inactive", []pageValidator{valCharlie}, []string{"yes", "no", "no", "yes"}},
+		{"active power below the quorum", []pageValidator{valCharlie, valDelta}, []string{"-", "-", "-", "-"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			onProfiles(t, []profile{desktop, phone}, func(t *testing.T, p profile) {
+				e := openPage(t, p, networkWithDown([4]int64{30, 5, 10, 55}, tc.down...))
+				apiSPOF := map[string]string{}
+				for _, v := range validatorsStatus(e).Validators {
+					switch {
+					case v.SPOF == nil:
+						apiSPOF[v.Address] = "-"
+					case *v.SPOF:
+						apiSPOF[v.Address] = "yes"
+					default:
+						apiSPOF[v.Address] = "no"
+					}
+				}
+				for i, v := range healthyValidators() {
+					if apiSPOF[v.address()] != tc.want[i] {
+						t.Errorf("%s: /api/status spof reads %q, want %q", v.name(), apiSPOF[v.address()], tc.want[i])
+					}
+					spof := e.expect(validatorsCell(v, valColSPOF))
+					if p == phone {
+						spof = e.expect(validatorsCardValue(v, "spof"))
+					}
+					e.must(spof.ToHaveText(tc.want[i]))
+					if tc.want[i] == "yes" {
+						e.must(spof.ToHaveCSS("color", validatorsRed))
+					} else {
+						e.must(spof.ToHaveCSS("color", fg2Color))
+					}
+				}
+			})
+		})
+	}
 }
 
 // ---- Empty lists

@@ -223,7 +223,7 @@ func TestPageTableHeaderPopovers(t *testing.T) {
 		{`#validators-card th[data-sort="country"] > button`, "Country of the validator's IP, via its connected peer (DB-IP geolocation). Hover to cross-highlight the network map."},
 		{`#validators-card th[data-sort="provider"] > button`, "Cloud provider guessed from the validator's IP, via its connected peer (DB-IP ASN). Hover the ⓘ on a row to see the IP."},
 		{`#validators-card th[data-sort="vp"] > button`, "Voting power (stake weight in the validator set)"},
-		{`#validators-card th[data-sort="spof"] > button`, "Single point of failure: holds ≥1/3 of total voting power, so losing it drops the rest below the 2/3+1 quorum and would halt consensus"},
+		{`#validators-card th[data-sort="spof"] > button`, "Single point of failure: losing it drops the active voting power below the 2/3+1 quorum and would halt consensus; - while that power is already below it"},
 		{`#validators-card th[data-sort="missed"] > button`, "Blocks missed in the last 100: absent from the commit, or a vote for another block (a nil vote counts as signed); only the blocks the validator was in the set for count"},
 		{`#validators-card th[data-sort="missed24h"] > button`, "Blocks this validator missed in the last 24h: absent from the commit, or a vote for another block (a nil vote counts as signed)"},
 		{`#validators-card th[data-sort="delay"] > button`, "Median delay of its precommits from each commit's voting-power-weighted median time, over the last 100 blocks; negative is early. Not scored."},

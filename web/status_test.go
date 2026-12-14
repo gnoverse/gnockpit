@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,22 +24,44 @@ func statusTestServer(t *testing.T) *Server {
 	return s
 }
 
-func TestIsSPOF(t *testing.T) {
+// TestSPOFOf checks whether a validator holding vp is a single point of
+// failure while active of total voting power signs: an active one whose loss
+// drops the active power below the 2/3+1 quorum, never an inactive one; nil
+// while the active power is already below the quorum.
+func TestSPOFOf(t *testing.T) {
+	yes, no := true, false
 	tests := []struct {
-		name      string
-		vp, total int
-		want      bool
+		name          string
+		vp            int
+		inactive      bool
+		active, total int
+		want          *bool
 	}{
-		{"exactly 1/3", 10, 30, true}, // losing it drops the rest below quorum
-		{"below 1/3", 9, 30, false},
-		{"just over 1/3", 34, 100, true},
-		{"just under 1/3", 33, 100, false},
-		{"no power", 0, 0, false},
+		{"all active, exactly 1/3", 10, false, 30, 30, &yes}, // losing it drops the rest below quorum
+		{"all active, below 1/3", 9, false, 30, 30, &no},
+		{"all active, just over 1/3", 34, false, 100, 100, &yes},
+		{"all active, just under 1/3", 33, false, 100, 100, &no},
+		// Onyx: 120 of 770 inactive leaves a margin of 136, under 167.
+		{"under 1/3, others inactive", 167, false, 650, 770, &yes},
+		{"others inactive, the margin holds", 30, false, 650, 770, &no},
+		{"inactive", 30, true, 650, 770, &no},
+		{"active power at the quorum", 4, false, 514, 770, &yes},
+		{"active power below the quorum", 167, false, 513, 770, nil},
+		{"inactive, active power below the quorum", 30, true, 513, 770, nil},
+		{"no power", 0, false, 0, 0, nil},
+	}
+	text := func(spof *bool) string {
+		if spof == nil {
+			return "nil"
+		}
+		return strconv.FormatBool(*spof)
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := isSPOF(tc.vp, tc.total); got != tc.want {
-				t.Errorf("isSPOF(%d, %d) = %v, want %v", tc.vp, tc.total, got, tc.want)
+			got := spofOf(tc.vp, tc.inactive, tc.active, tc.total)
+			if text(got) != text(tc.want) {
+				t.Errorf("spofOf(%d, %v, %d, %d) = %s, want %s",
+					tc.vp, tc.inactive, tc.active, tc.total, text(got), text(tc.want))
 			}
 		})
 	}
@@ -218,6 +241,67 @@ func TestBuildStatusReportUnknownPower(t *testing.T) {
 				if spof, ok := v["spof"]; ok {
 					t.Errorf("%s: spof = %v, want it omitted while a voting power is unknown", v["address"], spof)
 				}
+			}
+		})
+	}
+}
+
+// TestBuildStatusReportSPOFActive checks that whether a validator is a single
+// point of failure follows the active voting power, as the margin does: with
+// g1c inactive, g1a's 30 of 100 is one (the 90 active less 30 is under the
+// quorum of 67), g1c is none; with g1d inactive too, the active power is
+// below the quorum, and spof is omitted.
+func TestBuildStatusReportSPOFActive(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		inactive map[string]bool
+		want     map[string]any // spof by address; absent when omitted
+	}{
+		{
+			name:     "others inactive",
+			inactive: map[string]bool{"g1c": true},
+			want:     map[string]any{"g1a": true, "g1b": false, "g1c": false, "g1d": true},
+		},
+		{
+			name:     "active power below the quorum",
+			inactive: map[string]bool{"g1c": true, "g1d": true},
+			want:     map[string]any{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := statusTestServer(t)
+			now := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
+			snap := &node.Snapshot{
+				Consensus: &node.ConsensusState{
+					Height: "100", Round: "0", Step: "1",
+					Votes: []node.VoteInfo{{Address: "g1a"}, {Address: "g1b"}, {Address: "g1c"}, {Address: "g1d"}},
+				},
+				Validators: []node.Validator{
+					{Address: "g1a", VotingPower: "30"},
+					{Address: "g1b", VotingPower: "5"},
+					{Address: "g1c", VotingPower: "10"},
+					{Address: "g1d", VotingPower: "55"},
+				},
+				Signing: &node.SigningStats{WindowSize: 100, Inactive: tc.inactive},
+			}
+			body, err := json.Marshal(s.buildStatusReport(snap, now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var payload struct {
+				Validators []map[string]any `json:"validators"`
+			}
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{}
+			for _, v := range payload.Validators {
+				if spof, ok := v["spof"]; ok {
+					got[v["address"].(string)] = spof
+				}
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("spof by address = %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -560,8 +560,11 @@ export function renderNodeLists() {
     const totalVP = power.total
     // shareOf is voting power n as a whole percentage of the
     // total, null while the total is unknown. isSpof tells whether
-    // losing validator v would drop the remaining power below the
-    // quorum, halting consensus; null while the total is unknown.
+    // losing validator v would drop the active power below the
+    // quorum, halting consensus, as the margin counts it: never an
+    // inactive one, whose loss changes nothing; null while the
+    // total is unknown or the active power is already below the
+    // quorum, with none left to lose.
     /**
      * @param {number} n
      * @returns {number | null}
@@ -575,11 +578,12 @@ export function renderNodeLists() {
      * @returns {boolean | null}
      */
     function isSpof(v) {
-        if (power.total === null) return null
-        return power.total > 0 && power.total - (powerOf(v) || 0) < power.bft
+        if (power.total === null || power.active < power.bft) return null
+        return !v.inactive && power.active - (powerOf(v) || 0) < power.bft
     }
     // spofText writes whether a validator is a single point of
-    // failure, spof as isSpof gives it: "-" while unknown.
+    // failure, spof as isSpof gives it: "-" while unknown or with no
+    // quorum left to lose.
     /**
      * @param {boolean | null | undefined} spof
      * @returns {string}
@@ -777,7 +781,7 @@ export function renderNodeLists() {
             }
             tr.appendChild(vpTd)
 
-            // SPOF: losing this validator would drop the remaining
+            // SPOF: losing this validator would drop the active
             // power below the 2/3+1 quorum, halting consensus.
             const spofTd = document.createElement('td')
             const spof = isSpof(v)
