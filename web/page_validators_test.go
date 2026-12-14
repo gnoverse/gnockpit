@@ -983,8 +983,10 @@ func TestPageValidatorsBands(t *testing.T) {
 				e.must(cell(valColSPOF).ToHaveCSS("color", validatorsRed))
 				e.must(cell(valColMissed).ToHaveText(tc.missed))
 				e.must(cell(valColMissed).ToHaveClass(tc.missedBand))
+				e.must(cell(valColMissed).ToHaveCSS("color", bandColor[tc.missedBand]))
 				e.must(cell(valColMissed24h).ToHaveText(tc.missed24h))
 				e.must(cell(valColMissed24h).ToHaveClass(tc.missed24hBand + " tap-popover"))
+				e.must(cell(valColMissed24h).ToHaveCSS("color", bandColor[tc.missed24hBand]))
 				e.must(cell(valColDelay).ToHaveText(tc.delay))
 				e.must(cell(valColProps).ToHaveText(tc.props))
 				continue
@@ -997,8 +999,10 @@ func TestPageValidatorsBands(t *testing.T) {
 			e.must(value("spof").ToHaveClass("peer-card-v err"))
 			e.must(value("miss 100").ToHaveText(tc.missed))
 			e.must(value("miss 100").ToHaveClass("peer-card-v " + tc.missedBand))
+			e.must(value("miss 100").ToHaveCSS("color", bandColor[tc.missedBand]))
 			e.must(value("miss 24h").ToHaveText(tc.missed24h))
 			e.must(value("miss 24h").ToHaveClass("peer-card-v " + tc.missed24hBand))
+			e.must(value("miss 24h").ToHaveCSS("color", bandColor[tc.missed24hBand]))
 			e.must(value("delay").ToHaveText(tc.delay))
 			e.must(value("props 24h").ToHaveText(tc.props))
 		}
